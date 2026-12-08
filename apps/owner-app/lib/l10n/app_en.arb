@@ -1,0 +1,14 @@
+{
+  "@@locale": "en",
+  "appTitle": "ParamKirana Owner",
+  "tabOrders": "Orders",
+  "tabItems": "Items",
+  "tabShare": "Share",
+  "tabMore": "More",
+  "shopStatusOnline": "Online",
+  "shopStatusClosed": "Shop Closed",
+  "emptyOrdersToday": "No orders yet today. Share your shop link to start receiving orders.",
+  "stockOn": "In Stock",
+  "stockOff": "Out of Stock",
+  "aiAssistantTitle": "Voice & Chat Assistant"
+}

@@ -1,0 +1,19 @@
+{
+  "order.status.PLACED": "Waiting for store",
+  "order.status.ACCEPTED": "Accepted by store",
+  "order.status.READY": "Ready",
+  "order.status.OUT_FOR_DELIVERY": "Out for delivery",
+  "order.status.DELIVERED": "Delivered",
+  "order.status.REJECTED": "Declined by store",
+  "order.status.DECLINED_TIMEOUT": "Store did not respond in time",
+  "order.status.CANCELLED": "Cancelled",
+  "payment.trust_notice": "You pay the store directly (Cash or UPI).",
+  "owner.tab.orders": "Orders",
+  "owner.tab.items": "Items",
+  "owner.tab.share": "Share",
+  "owner.tab.more": "More",
+  "owner.stock.on": "In Stock",
+  "owner.stock.off": "Out of Stock",
+  "error.restricted_item": "This item is not allowed on ParamKirana.",
+  "error.order_already_handled": "This order was already handled."
+}

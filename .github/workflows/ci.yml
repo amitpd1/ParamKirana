@@ -1,0 +1,76 @@
+name: ParamKirana CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  typescript-and-rls:
+    name: TypeScript Lint, Typecheck, Unit & RLS Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: paramkirana_admin
+          POSTGRES_PASSWORD: paramkirana_admin_dev
+          POSTGRES_DB: paramkirana
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+    env:
+      DATABASE_URL: postgresql://paramkirana_app:paramkirana_app_dev@localhost:5432/paramkirana?schema=public
+      DATABASE_MIGRATION_URL: postgresql://paramkirana_admin:paramkirana_admin_dev@localhost:5432/paramkirana?schema=public
+      VALKEY_URL: redis://localhost:6379
+      JWT_SECRET: ci-test-secret-at-least-32-chars-long-12345
+      SKIP_DB_CONNECT: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile || pnpm install
+      - name: Initialize PostgreSQL restricted RLS role
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          PGPASSWORD=paramkirana_admin_dev psql -h localhost -U paramkirana_admin -d paramkirana -f infra/postgres/init/01-init-roles.sql
+      - name: Push Prisma schema & run seed + RLS policies
+        run: |
+          pnpm --filter @paramkirana/db db:generate
+          pnpm --filter @paramkirana/db db:push --skip-generate
+          pnpm --filter @paramkirana/db db:seed
+      - run: pnpm build
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  flutter-owner-app:
+    name: Flutter Owner App Analyze & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/owner-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test

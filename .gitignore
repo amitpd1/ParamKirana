@@ -7,6 +7,8 @@ dist/
 build/
 .next/
 .turbo/
+*.tsbuildinfo
+next-env.d.ts
 apps/owner-app/build/
 apps/owner-app/.dart_tool/
 apps/owner-app/.flutter-plugins*
