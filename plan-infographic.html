@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ParamKirana - plan at a glance</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: #F3F6F4; }
+  body { width: 1600px; background: #F3F6F4; color: #0F172A; font-family: "Segoe UI", Arial, Helvetica, sans-serif; font-size: 20px; line-height: 1.45; }
+
+  .shadow { box-shadow: 0 1px 2px rgba(15,23,42,0.06), 0 8px 20px rgba(15,23,42,0.07); }
+
+  header { background: linear-gradient(120deg, #0B4B45 0%, #0F766E 55%, #0E8F84 100%); color: #fff; padding: 56px 64px 52px; }
+  .overline { font-size: 17px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: #99F6E4; }
+  h1 { font-size: 68px; font-weight: 800; letter-spacing: -1px; line-height: 1.1; margin-top: 12px; }
+  .lede { font-size: 25px; color: #E6FFFA; margin-top: 16px; max-width: 1280px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+  .chip { font-size: 18px; font-weight: 600; color: #fff; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.45); border-radius: 999px; padding: 8px 20px; }
+
+  section { padding: 46px 64px 0; }
+  h2 { display: flex; align-items: center; gap: 16px; font-size: 36px; font-weight: 800; }
+  .badge { flex: none; width: 48px; height: 48px; border-radius: 50%; background: #0F766E; color: #fff; font-size: 24px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .sub { font-size: 21px; color: #475569; margin: 8px 0 26px 64px; }
+
+  .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .actor { background: #fff; border-radius: 16px; border-top: 8px solid; padding: 24px 26px 22px; }
+  .actor h3 { font-size: 29px; font-weight: 800; }
+  .actor .who { font-size: 18px; color: #475569; margin: 2px 0 12px; }
+  .actor ul { list-style: none; }
+  .actor li { font-size: 19px; padding: 5px 0 5px 26px; position: relative; }
+  .actor li::before { content: ""; position: absolute; left: 4px; top: 14px; width: 9px; height: 9px; border-radius: 50%; }
+  .orange { border-color: #EA580C; } .orange h3 { color: #C2410C; } .orange li::before { background: #EA580C; }
+  .green { border-color: #15803D; } .green h3 { color: #166534; } .green li::before { background: #15803D; }
+  .indigo { border-color: #4338CA; } .indigo h3 { color: #3730A3; } .indigo li::before { background: #4338CA; }
+
+  .link { position: relative; height: 70px; }
+  .link::before { content: ""; position: absolute; left: 50%; top: 10px; bottom: 10px; width: 3px; margin-left: -1.5px; background: #94A3B8; }
+  .link i, .link b { position: absolute; left: 50%; width: 0; height: 0; margin-left: -10px; border-left: 10px solid transparent; border-right: 10px solid transparent; }
+  .link i { top: 0; border-bottom: 14px solid #94A3B8; }
+  .link b { bottom: 0; border-top: 14px solid #94A3B8; }
+  .link span { position: absolute; left: calc(50% + 16px); top: 50%; transform: translateY(-50%); font-size: 17px; font-weight: 600; color: #475569; white-space: nowrap; }
+
+  .platform { background: #0F172A; color: #fff; border-radius: 16px; padding: 24px 28px; }
+  .platform h3 { font-size: 27px; font-weight: 800; }
+  .platform p { font-size: 19px; color: #CBD5E1; margin-top: 4px; }
+  .modules { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-top: 18px; }
+  .modules div { background: #1E293B; border: 1px solid #0F766E; border-radius: 12px; padding: 12px 10px; text-align: center; font-size: 18px; font-weight: 600; }
+
+  .stem { position: relative; height: 44px; }
+  .stem::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 10px; width: 3px; margin-left: -1.5px; background: #94A3B8; }
+  .stem b { position: absolute; left: 50%; bottom: 0; width: 0; height: 0; margin-left: -10px; border-left: 10px solid transparent; border-right: 10px solid transparent; border-top: 14px solid #94A3B8; }
+
+  .services { background: #E8EEF2; border: 2px dashed #94A3B8; border-radius: 16px; padding: 18px 24px 20px; }
+  .services h4 { font-size: 20px; font-weight: 800; color: #334155; }
+  .svc { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .svc span { background: #fff; border: 1px solid #CBD5E1; border-radius: 999px; padding: 7px 16px; font-size: 18px; font-weight: 600; color: #1E293B; }
+  .note { margin-top: 20px; background: #E6F4F1; border-left: 6px solid #0F766E; border-radius: 10px; padding: 16px 22px; font-size: 20px; }
+
+  .phases { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+  .phase { display: flex; flex-direction: column; }
+  .ph-head { color: #fff; padding: 16px 30px 16px 34px; clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 50%, calc(100% - 22px) 100%, 0 100%, 22px 50%); }
+  .ph-head small { display: block; font-size: 15px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; opacity: 0.9; }
+  .ph-head b { display: block; font-size: 28px; font-weight: 800; line-height: 1.15; }
+  .ph-head span { font-size: 18px; font-weight: 600; }
+  .p0 { background: #0F766E; } .p1 { background: #0E7490; } .p2 { background: #2563EB; } .p3 { background: #4F46E5; } .p4 { background: #7C3AED; }
+  .ph-body { flex: 1; background: #fff; border-radius: 0 0 14px 14px; padding: 16px 18px 18px; }
+  .lbl { font-size: 14px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: #64748B; }
+  .goal { font-size: 19px; margin-top: 4px; }
+  .gate { margin-top: 14px; }
+  .gate-box { margin-top: 4px; background: #F1F5F9; border-radius: 10px; padding: 10px 12px; font-size: 18px; }
+
+  .next { margin-top: 22px; background: #fff; border: 2px solid #99F6E4; border-radius: 16px; padding: 18px 22px; display: grid; grid-template-columns: 200px repeat(4, 1fr); gap: 18px; align-items: center; }
+  .next h4 { font-size: 26px; font-weight: 800; color: #0F766E; line-height: 1.15; }
+  .step { font-size: 18.5px; }
+  .step b { display: block; color: #0F766E; font-size: 15px; letter-spacing: 1.5px; text-transform: uppercase; }
+
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .card { background: #fff; border-radius: 16px; padding: 20px 22px 22px; }
+  .dnum { width: 40px; height: 40px; border-radius: 50%; background: #0F766E; color: #fff; font-size: 20px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .card h3 { font-size: 22px; font-weight: 800; margin: 12px 0 6px; }
+  .card p { font-size: 18.5px; color: #334155; }
+
+  .fact { background: #fff; border-radius: 14px; padding: 18px 20px 20px; border-left: 8px solid; }
+  .fact .date { font-size: 15px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+  .fact h3 { font-size: 23px; font-weight: 800; margin: 6px 0 6px; }
+  .fact p { font-size: 18.5px; color: #334155; }
+  .wa { border-color: #16A34A; } .wa .date { color: #15803D; }
+  .upi { border-color: #7C3AED; } .upi .date { color: #6D28D9; }
+  .gp { border-color: #2563EB; } .gp .date { color: #1D4ED8; }
+  .dp { border-color: #B45309; } .dp .date { color: #92400E; }
+
+  .tile { background: #fff; border-radius: 16px; padding: 22px 24px 24px; border-top: 8px solid; }
+  .big { font-size: 42px; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+  .cap { font-size: 19px; color: #334155; margin-top: 10px; }
+  .t1 { border-color: #0F766E; } .t1 .big { color: #0F766E; }
+  .t2 { border-color: #4F46E5; } .t2 .big { color: #4338CA; }
+  .t3 { border-color: #EA580C; } .t3 .big { color: #C2410C; }
+  .t4 { border-color: #15803D; } .t4 .big { color: #166534; }
+
+  footer { margin-top: 46px; background: #0F172A; color: #CBD5E1; padding: 26px 64px 30px; font-size: 17.5px; line-height: 1.5; }
+  footer b { color: #fff; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="overline">Plan at a glance · 1 Nov 2026 · v2</div>
+  <h1>ParamKirana: a free digital shop for every kirana</h1>
+  <p class="lede">A free web storefront and order app for small grocery stores in India. Each store gets its own page, and all of them run from one Global Control Center.</p>
+  <div class="chips">
+    <span class="chip">Free for stores</span>
+    <span class="chip">Karnataka first</span>
+    <span class="chip">English now, Kannada next</span>
+    <span class="chip">No customer app at launch</span>
+  </div>
+</header>
+
+<section>
+  <h2><span class="badge">1</span>How it fits together</h2>
+  <p class="sub">Three groups use one shared system. Stores never build anything: they pick, price and share.</p>
+
+  <div class="row3">
+    <div class="actor orange shadow">
+      <h3>Customers</h3>
+      <p class="who">Neighbours, families, seniors</p>
+      <ul>
+        <li>Open the store's link or QR code</li>
+        <li>Browse, search and reorder the usual list</li>
+        <li>Choose delivery or pickup</li>
+        <li>Pay cash or UPI directly to the store</li>
+        <li>Track the order. Nothing to install.</li>
+      </ul>
+    </div>
+    <div class="actor green shadow">
+      <h3>Store owner</h3>
+      <p class="who">Android app, 3 taps for daily work</p>
+      <ul>
+        <li>Loud order alert until accepted</li>
+        <li>Accept, edit, mark ready, mark delivered</li>
+        <li>Pick and price items; stock on or off</li>
+        <li>Share the store link and a QR poster</li>
+        <li>Khata (credit ledger) in Phase 2</li>
+      </ul>
+    </div>
+    <div class="actor indigo shadow">
+      <h3>Global Control Center</h3>
+      <p class="who">Web console for our team</p>
+      <ul>
+        <li>Onboard and manage every store</li>
+        <li>One master catalog for all stores</li>
+        <li>Settings cascade: global → city → store</li>
+        <li>Feature flags, staged rollouts, kill switch</li>
+        <li>Analytics, support, ads (later)</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="row3">
+    <div class="link"><i></i><b></b><span>orders, status</span></div>
+    <div class="link"><i></i><b></b><span>orders, alerts</span></div>
+    <div class="link"><b></b><span>rules, catalog</span></div>
+  </div>
+
+  <div class="platform">
+    <h3>ONE shared platform</h3>
+    <p>Every store is a branded page on the same system. Fix a bug once and every store gets the fix.</p>
+    <div class="modules">
+      <div>Orders and status</div>
+      <div>Catalog and search</div>
+      <div>Settings and feature flags</div>
+      <div>Alerts and notifications</div>
+      <div>Analytics</div>
+      <div>Ad slots (off for now)</div>
+    </div>
+  </div>
+  <div class="stem"><b></b></div>
+  <div class="services">
+    <h4>Rented services we plug in (we don't build these)</h4>
+    <div class="svc">
+      <span>Push notifications (free)</span>
+      <span>WhatsApp (optional, opt-in)</span>
+      <span>SMS and OTP</span>
+      <span>Maps</span>
+      <span>UPI QR (money goes straight to the store)</span>
+      <span>Payment gateway (Phase 2)</span>
+      <span>Cloud hosting</span>
+      <span>Kannada speech AI (Phase 2)</span>
+    </div>
+  </div>
+  <div class="note"><b>Each store has its own page, e.g. paramkirana.in/ravi-stores.</b> Underneath, it is one proven system, so every improvement reaches every store.</div>
+</section>
+
+<section>
+  <h2><span class="badge">2</span>Roadmap: five phases, each with a gate</h2>
+  <p class="sub">A gate is the test a phase must pass before we spend on the next one.</p>
+
+  <div class="phases">
+    <div class="phase">
+      <div class="ph-head p0"><small>Phase 0</small><b>Validate</b><span>Weeks 0–6</span></div>
+      <div class="ph-body shadow">
+        <div class="lbl">Goal</div>
+        <p class="goal">30 owner and 30 customer interviews. Run 5–10 stores by hand as a concierge pilot. Test a clickable prototype with 10 owners.</p>
+        <div class="lbl gate">Gate to move on</div>
+        <p class="gate-box">7 of 10 owners say they would use it daily. 3+ pilot stores get 10+ digital orders a week.</p>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="ph-head p1"><small>Phase 1</small><b>Build MVP</b><span>Weeks 6–20</span></div>
+      <div class="ph-body shadow">
+        <div class="lbl">Goal</div>
+        <p class="goal">Owner app, store web pages, Control Center v1, a 3,000-item starter catalog, and order alerts with fallbacks.</p>
+        <div class="lbl gate">Gate to move on</div>
+        <p class="gate-box">10 stores trade for 2 weeks. 90%+ of orders accepted. Alerts reach phones in under 10 seconds (5 seconds before the pilot).</p>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="ph-head p2"><small>Phase 2</small><b>Pilot</b><span>Weeks 20–32</span></div>
+      <div class="ph-body shadow">
+        <div class="lbl">Goal</div>
+        <p class="goal">100–200 stores in 3–5 neighbourhoods. Kannada screens, barcode and voice entry, khata, offers, UPI payment confirmation. Master catalog grows to 30–50k.</p>
+        <div class="lbl gate">Gate to move on</div>
+        <p class="gate-box">50%+ of stores live. 40% active each week by week 8. Median 10+ orders a store a week (provisional). Owner NPS of 40+.</p>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="ph-head p3"><small>Phase 3</small><b>City scale</b><span>Months 8–14</span></div>
+      <div class="ph-body shadow">
+        <div class="lbl">Goal</div>
+        <p class="goal">1,000–2,000 stores. Self-serve sign-up, nearby-stores search, WhatsApp ordering option, ONDC and wholesale pilots, first ad deals.</p>
+        <div class="lbl gate">Gate to move on</div>
+        <p class="gate-box">60%+ of new stores take a first order within 14 days. Cost under ₹150–200 per store a month. 2 paying advertisers.</p>
+      </div>
+    </div>
+    <div class="phase">
+      <div class="ph-head p4"><small>Phase 4</small><b>Multi-city</b><span>Months 14–24</span></div>
+      <div class="ph-body shadow">
+        <div class="lbl">Goal</div>
+        <p class="goal">5,000–10,000+ stores. Self-serve ads, wholesale restocking, more languages, a customer app if the pilot data supports it.</p>
+        <div class="lbl gate">Gate to move on</div>
+        <p class="gate-box">Each store earns more than it costs to run. 2+ revenue lines working.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="next">
+    <h4>Next 30 days</h4>
+    <div class="step"><b>Week 1</b>Pick the first area. Line up 10 stores. Check the name and domain. Start incorporation and <span style="white-space: nowrap">D-U-N-S</span>.</div>
+    <div class="step"><b>Week 2</b>Run owner and customer interviews. Tear down 5–6 competitor apps. Start the 5-store pilot.</div>
+    <div class="step"><b>Week 3</b>Test a clickable prototype with 10 owners. Choose a WhatsApp provider.</div>
+    <div class="step"><b>Week 4</b>Freeze MVP scope. Hire or engage the team. Plan the starter catalog.</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="badge">3</span>Eight decisions behind the plan</h2>
+  <p class="sub">Each one answers a risk or a constraint we found in our research.</p>
+
+  <div class="grid4">
+    <div class="card shadow"><div class="dnum">1</div><h3>One system, many stores</h3><p>Not a separate app for each store. Google Play's rules against near-identical apps favour one app, and one Control Center needs one codebase.</p></div>
+    <div class="card shadow"><div class="dnum">2</div><h3>Nothing to install for customers</h3><p>The store's link or QR code opens its web page. The customer picks the store; location only filters the choices.</p></div>
+    <div class="card shadow"><div class="dnum">3</div><h3>Owners pick, never create</h3><p>We ship a bilingual master catalog of 30–50k products. Owners tick what they stock and set their prices.</p></div>
+    <div class="card shadow"><div class="dnum">4</div><h3>Push first, WhatsApp optional</h3><p>Order alerts go by free push. WhatsApp is an opt-in extra: about ₹0.115 per utility message, and Meta now charges for replies.</p></div>
+    <div class="card shadow"><div class="dnum">5</div><h3>Money goes straight to the store</h3><p>UPI QR or cash, so we never hold customer money. Confirm the licensing position with counsel.</p></div>
+    <div class="card shadow"><div class="dnum">6</div><h3>Pickup and store-run delivery first</h3><p>Fastest to launch, and no logistics partner is needed. Third-party riders come later.</p></div>
+    <div class="card shadow"><div class="dnum">7</div><h3>English now, Kannada built in</h3><p>All screen text is ready for translation from day one. The catalog has Kannada name fields, and search understands "Kanglish" spellings.</p></div>
+    <div class="card shadow"><div class="dnum">8</div><h3>Ads designed in, switched on later</h3><p>Ad slots exist from day one but stay off until there are enough stores to sell to. Ads alone won't cover costs.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="badge">4</span>Rules and market changes that shaped it</h2>
+  <p class="sub">Dates as of 1 Nov 2026. Confirm each one against the official source before you budget.</p>
+
+  <div class="grid4">
+    <div class="fact wa shadow"><div class="date">1 Oct 2026 · WhatsApp</div><h3>Replies cost money now</h3><p>Meta charges for replies sent inside the 24-hour window, after a free monthly allowance. Rates change only on 1 Jan, Apr, Jul or Oct.</p></div>
+    <div class="fact upi shadow"><div class="date">15 Oct 2026 · UPI, live now</div><h3>0.4% fee on large payments</h3><p>Applies to merchant payments above ₹2,000. The ₹300 cap applies from ₹75,000 up. Small QR merchants (up to ₹1 lakh a month) pay zero. Customers never pay it.</p></div>
+    <div class="fact gp shadow"><div class="date">Google Play · now</div><h3>Shared app, no tobacco</h3><p>Near-identical apps risk the Repetitive Content rule. New personal accounts need a 14-day closed test with 12 testers. Apps may not facilitate tobacco or nicotine sales.</p></div>
+    <div class="fact dp shadow"><div class="date">About May 2027 · privacy law</div><h3>Consent and deletion built in</h3><p>Most duties under India's DPDP Act apply by then: consent, notices in English and Kannada, deletion requests and breach reporting.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="badge">5</span>Money</h2>
+  <p class="sub">Planning estimates. Phase 0 replaces them with real quotes and data.</p>
+
+  <div class="grid4">
+    <div class="tile t1 shadow"><div class="big">₹55–75 lakh</div><div class="cap">Lean path to a 100–200 store pilot: 5–6 people plus 2 field agents, about 32 weeks.</div></div>
+    <div class="tile t2 shadow"><div class="big">₹1.35–1.8 crore</div><div class="cap">Full path to the same pilot: 10–14 people, including catalog and field teams.</div></div>
+    <div class="tile t3 shadow"><div class="big">₹60–215</div><div class="cap">Running cost per store per month with push-first alerts (₹185–320 if WhatsApp is on). Illustrative.</div></div>
+    <div class="tile t4 shadow"><div class="big">₹70–180</div><div class="cap">Ad income per store per month at 5,000 stores. Illustrative. Ads alone don't cover costs, so pair them with brand deals and wholesale.</div></div>
+  </div>
+</section>
+
+<footer>
+  <b>Working draft v2, 1 Nov 2026.</b> Built from PLAN.md (v2), which has the full detail, assumptions and sources. Figures are planning estimates to validate in Phase 0. Check WhatsApp and UPI prices against Meta's rate card and NPCI's notice before budgeting. Not legal or financial advice: take the compliance checklist (PLAN.md §13) to a lawyer and a CA.
+</footer>
+
+</body>
+</html>

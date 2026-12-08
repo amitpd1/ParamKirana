@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+.next/
+.turbo/
+apps/owner-app/build/
+apps/owner-app/.dart_tool/
+apps/owner-app/.flutter-plugins*
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+google-services.json
+firebase-service-account*.json
+
+# Local data & logs
+*.log
+*.sql.gz
+*.dump
+uploads/
+coverage/
+playwright-report/
+test-results/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ParamKirana — Tech Stack & Future-Proof Architecture</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; background: #F3F6F4; color: #0F172A; font-family: "Segoe UI", Arial, Helvetica, sans-serif; font-size: 18px; line-height: 1.4; }
+
+  .shadow { box-shadow: 0 2px 4px rgba(15,23,42,0.05), 0 10px 24px rgba(15,23,42,0.07); }
+
+  header { background: linear-gradient(120deg, #0B4B45 0%, #0F766E 55%, #0E8F84 100%); color: #fff; padding: 40px 56px 36px; }
+  .overline { font-size: 15px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: #99F6E4; }
+  h1 { font-size: 50px; font-weight: 800; letter-spacing: -0.8px; line-height: 1.12; margin-top: 8px; }
+  .lede { font-size: 21px; color: #E6FFFA; margin-top: 10px; max-width: 1360px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .chip { font-size: 15px; font-weight: 600; color: #fff; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.42); border-radius: 999px; padding: 6px 16px; }
+
+  main { padding: 32px 56px 40px; }
+
+  .tier-label { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .tier-num { width: 34px; height: 34px; border-radius: 50%; background: #0F766E; color: #fff; font-weight: 800; font-size: 17px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .tier-title { font-size: 22px; font-weight: 800; color: #0F172A; letter-spacing: -0.2px; }
+  .tier-sub { font-size: 15px; color: #475569; margin-left: auto; font-weight: 600; }
+
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .grid2 { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 20px; }
+
+  .card { background: #fff; border-radius: 14px; border-top: 7px solid; padding: 20px 22px; }
+  .card h3 { font-size: 23px; font-weight: 800; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tech-pill { font-size: 13px; font-weight: 700; padding: 4px 11px; border-radius: 999px; white-space: nowrap; }
+  .card .who { font-size: 15px; color: #475569; margin: 4px 0 12px; font-weight: 600; }
+  .card ul { list-style: none; }
+  .card li { font-size: 16px; padding: 4px 0 4px 20px; position: relative; color: #1E293B; }
+  .card li::before { content: ""; position: absolute; left: 3px; top: 12px; width: 7px; height: 7px; border-radius: 50%; }
+
+  .green { border-color: #15803D; }
+  .green h3 { color: #166534; }
+  .green .tech-pill { background: #DCFCE7; color: #166534; }
+  .green li::before { background: #15803D; }
+
+  .orange { border-color: #EA580C; }
+  .orange h3 { color: #C2410C; }
+  .orange .tech-pill { background: #FFEDD5; color: #9A3412; }
+  .orange li::before { background: #EA580C; }
+
+  .indigo { border-color: #4338CA; }
+  .indigo h3 { color: #3730A3; }
+  .indigo .tech-pill { background: #E0E7FF; color: #3730A3; }
+  .indigo li::before { background: #4338CA; }
+
+  .teal { border-color: #0F766E; }
+  .teal h3 { color: #115E59; }
+  .teal .tech-pill { background: #CCFBF1; color: #115E59; }
+  .teal li::before { background: #0F766E; }
+
+  .amber { border-color: #D97706; }
+  .amber h3 { color: #B45309; }
+  .amber .tech-pill { background: #FEF3C7; color: #92400E; }
+  .amber li::before { background: #D97706; }
+
+  .connector { display: flex; justify-content: space-around; align-items: center; height: 34px; margin: 2px 0; }
+  .arrow-col { display: flex; align-items: center; gap: 8px; color: #475569; font-size: 14px; font-weight: 700; }
+  .arrow-bar { width: 2px; height: 22px; background: #64748B; position: relative; }
+  .arrow-bar::after { content: ""; position: absolute; bottom: -5px; left: -5px; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid #64748B; }
+
+  .core-box { background: #0F172A; color: #fff; border-radius: 16px; padding: 22px 26px; }
+  .core-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .core-top h3 { font-size: 24px; font-weight: 800; color: #fff; }
+  .core-badge { background: rgba(45,212,191,0.18); border: 1px solid #2DD4BF; color: #99F6E4; padding: 5px 14px; border-radius: 999px; font-size: 14px; font-weight: 700; }
+  .modules { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .mod { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 13px 15px; }
+  .mod-head { font-size: 16px; font-weight: 800; color: #5EEAD4; margin-bottom: 4px; }
+  .mod p { font-size: 14px; color: #CBD5E1; }
+  .core-strip { display: flex; gap: 16px; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.14); font-size: 14px; color: #E2E8F0; }
+  .core-strip span { background: rgba(255,255,255,0.08); padding: 6px 12px; border-radius: 8px; flex: 1; }
+  .core-strip strong { color: #FDE68A; }
+
+  .future-band { margin-top: 24px; background: linear-gradient(135deg, #ECFDF5 0%, #EFF6FF 100%); border: 2px solid #0F766E; border-radius: 16px; padding: 20px 24px; }
+  .future-title { font-size: 20px; font-weight: 800; color: #0B4B45; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; }
+  .future-title span { font-size: 14px; font-weight: 700; background: #0F766E; color: #fff; padding: 4px 12px; border-radius: 999px; }
+  .future-card { background: #fff; border-radius: 12px; padding: 15px 18px; border: 1px solid #CBD5E1; }
+  .future-card h4 { font-size: 18px; font-weight: 800; color: #0F172A; margin-bottom: 6px; }
+  .future-card p { font-size: 14.5px; color: #334155; }
+  .tag-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .mini-tag { font-size: 12.5px; font-weight: 700; background: #F1F5F9; color: #0F766E; padding: 3px 9px; border-radius: 6px; }
+
+  footer { padding: 0 56px 28px; display: flex; justify-content: space-between; font-size: 14px; color: #64748B; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <div class="overline">ParamKirana v3.0 · Architecture Blueprint</div>
+  <h1>Open-Source, AI-Native &amp; Future-Proof Tech Stack</h1>
+  <p class="lede">Built for ₹0 software license cost, ultra-reliable order alerts on ₹8–15k Android phones, independent 2-developer execution, on-device AI, associate-shop routing, and expansion beyond groceries.</p>
+  <div class="chips">
+    <div class="chip">100% Open-Source Core (₹0 SaaS Fees)</div>
+    <div class="chip">Dev A (Consumer) + Dev B (Owner) Independent Streams</div>
+    <div class="chip">On-Device AI (₹0 Cloud LLM Cost)</div>
+    <div class="chip">Multi-Store &amp; Multi-Vertical Ready</div>
+  </div>
+</header>
+
+<main>
+  <!-- TIER 1 -->
+  <div class="tier-label">
+    <div class="tier-num">1</div>
+    <div class="tier-title">User Surfaces — What Customers, Owners &amp; Ops Use</div>
+    <div class="tier-sub">One platform, many branded shops · English first, Kannada-ready</div>
+  </div>
+  <div class="grid3">
+    <div class="card green shadow">
+      <h3>Customer Storefront <span class="tech-pill">Next.js PWA</span></h3>
+      <div class="who">Dev A · paramkirana.in/&lt;store&gt;</div>
+      <ul>
+        <li>Opens from QR / WhatsApp link — <strong>zero app install</strong></li>
+        <li>Fast on 4G (&lt;2.5s LCP); own home-screen icon per shop</li>
+        <li>Kanglish/Kannada search, cart, pickup/delivery, direct UPI</li>
+        <li>1-tap Delivery Helper page (<code>/d/:token</code>)</li>
+      </ul>
+    </div>
+    <div class="card orange shadow">
+      <h3>Shop Owner App <span class="tech-pill">Flutter + Kotlin</span></h3>
+      <div class="who">Dev B · Android first (&lt;25 MB APK), iOS-ready</div>
+      <ul>
+        <li><strong>Loud looping shop-bell alarm</strong> via Android Foreground Service</li>
+        <li>Offline-first catalog &amp; queue via <strong>Drift (SQLite)</strong></li>
+        <li>Isolated <code>:ai_engine</code> process for on-device voice/chat AI</li>
+        <li>Live in 10 minutes: pick-and-price starter catalog + QR kit</li>
+      </ul>
+    </div>
+    <div class="card indigo shadow">
+      <h3>Global Control Center <span class="tech-pill">Next.js /admin</span></h3>
+      <div class="who">Dev A · One console runs every shop</div>
+      <ul>
+        <li>Store verification, FSSAI checks &amp; master catalog CSV import</li>
+        <li>Instant <strong>feature flags &amp; kill switches</strong> (incl. AI &amp; ads)</li>
+        <li>Read-only live order monitor for stuck orders (&gt;2 min)</li>
+        <li>Full audit logs (Admin + AI-assisted owner edits)</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="arrow-col"><div class="arrow-bar"></div> HTTPS REST + OpenAPI + Socket.IO</div>
+    <div class="arrow-col"><div class="arrow-bar"></div> JWT + FCM High-Priority Data Push</div>
+    <div class="arrow-col"><div class="arrow-bar"></div> Admin RBAC + Live Flag Broadcast</div>
+  </div>
+
+  <!-- TIER 2 -->
+  <div class="tier-label">
+    <div class="tier-num">2</div>
+    <div class="tier-title">Core Engine — Modular Monolith Backend &amp; Event Backbone</div>
+    <div class="tier-sub">Fast to build with 2 devs · Cleanly splittable into services at scale</div>
+  </div>
+  <div class="core-box shadow">
+    <div class="core-top">
+      <h3>NestJS Modular Monolith (TypeScript + Shared Zod Contracts)</h3>
+      <div class="core-badge">packages/shared · Single Source of Truth</div>
+    </div>
+    <div class="modules">
+      <div class="mod">
+        <div class="mod-head">Storefront &amp; Catalog</div>
+        <p>Slug routing, bilingual search, master vs. store pricing, restricted-item blocklist.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head">Order State Machine</div>
+        <p>Atomic single-accept lock, item-edit total recalculation, immutable <code>OrderEvent</code> log.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head">Alerts &amp; Spillover Engine</div>
+        <p>0s→60s→2m→3m→5m escalation ladder + future associate-shop fallback routing.</p>
+      </div>
+      <div class="mod">
+        <div class="mod-head">AI Tool Policy Gateway</div>
+        <p>Off in MVP. Enforces confirm-first, MRP cap, ≤20-item blast radius &amp; audit trail.</p>
+      </div>
+    </div>
+    <div class="core-strip">
+      <span><strong>BullMQ + Valkey:</strong> Durable timed jobs (alert escalation, auto-decline, future spillover handoffs)</span>
+      <span><strong>Socket.IO:</strong> Instant live order status updates on storefront &amp; owner inbox</span>
+      <span><strong>Pino + Jose JWT:</strong> Redacted logs, 30-day device trust, DPDP export/delete</span>
+    </div>
+  </div>
+
+  <div class="connector">
+    <div class="arrow-col"><div class="arrow-bar"></div> Transaction-scoped RLS (SET LOCAL app.store_id)</div>
+    <div class="arrow-col"><div class="arrow-bar"></div> Pluggable Provider Interfaces (Swap without rewrite)</div>
+  </div>
+
+  <!-- TIER 3 -->
+  <div class="tier-label">
+    <div class="tier-num">3</div>
+    <div class="tier-title">Data Security, Multi-Tenancy &amp; Infrastructure</div>
+    <div class="tier-sub">Zero vendor lock-in · Runs on an Indian VPS with Docker Compose</div>
+  </div>
+  <div class="grid2">
+    <div class="card teal shadow">
+      <h3>PostgreSQL 16 + Prisma + RLS <span class="tech-pill">Non-Superuser Enforced</span></h3>
+      <div class="who">Strict tenant privacy + shared intelligence across shops</div>
+      <ul>
+        <li><strong>Row-Level Security (RLS):</strong> Store A can never read or alter Store B's data.</li>
+        <li><strong>Shared Master Catalog + <code>pg_trgm</code>:</strong> Enables instant Kanglish search &amp; cross-store stock matching.</li>
+        <li><strong>PostGIS &amp; JSONB Ready:</strong> Nearby radius lookup + flexible product attributes for any retail vertical.</li>
+      </ul>
+    </div>
+    <div class="card amber shadow">
+      <h3>Hosting &amp; Pluggable Adapters <span class="tech-pill">Docker + Caddy</span></h3>
+      <div class="who">Automatic HTTPS · Swap providers anytime</div>
+      <ul>
+        <li><strong>Push:</strong> Firebase Cloud Messaging (free, high-priority data-only).</li>
+        <li><strong>Messages / Calls:</strong> Pluggable SMS (DLT), optional WhatsApp Cloud API, automated call provider.</li>
+        <li><strong>Media:</strong> Local disk + Sharp WebP thumbnails behind <code>StorageProvider</code> (S3/R2 ready).</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- TIER 4: FUTURE PROOF -->
+  <div class="future-band shadow">
+    <div class="future-title">
+      4. Three Future-Proof Capabilities Already Baked Into This Architecture
+      <span>Zero Rewrite Later</span>
+    </div>
+    <div class="grid3">
+      <div class="future-card">
+        <h4>On-Device AI Assistant (Off in MVP)</h4>
+        <p>Runs quantized SLMs (LiteRT-LM / llama.cpp) + offline speech in an isolated Android process (<code>:ai_engine</code>). Tiered by phone RAM, ₹0 cloud cost, human-confirmed preview cards + server guardrails.</p>
+        <div class="tag-row"><span class="mini-tag">ai_assistant_enabled</span><span class="mini-tag">Two-Phase Commit</span><span class="mini-tag">₹0 Cloud Cost</span></div>
+      </div>
+      <div class="future-card">
+        <h4>Associate-Shop Spillover Routing</h4>
+        <p>Because shops share <code>MasterProduct</code> IDs, an out-of-stock or timed-out order can seamlessly offer/route to an opted-in nearby partner store via <code>StoreAssociation</code>, PostGIS distance, and BullMQ.</p>
+        <div class="tag-row"><span class="mini-tag">originStoreId</span><span class="mini-tag">parentOrderId</span><span class="mini-tag">PostGIS Ready</span></div>
+      </div>
+      <div class="future-card">
+        <h4>Beyond Kiranas (Multi-Vertical)</h4>
+        <p>The platform is vertical-agnostic: <code>Store.vertical</code>, <code>variantGroupId</code>, and flexible <code>attributesJson</code> let bakeries, hardware, stationery, apparel &amp; electronics use the exact same engine.</p>
+        <div class="tag-row"><span class="mini-tag">StoreVertical</span><span class="mini-tag">attributesJson</span><span class="mini-tag">Vertical FSSAI Policy</span></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span>ParamKirana Architecture v3.0 · Source: PLAN.md &amp; docs/specs/00–04</span>
+  <span>All core software open-source (MIT / Apache 2.0 / BSD / PostgreSQL)</span>
+</footer>
+</body>
+</html>

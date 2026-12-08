@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ParamKirana connects customers and kirana stores</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: #F3F6F4; }
+  body { width: 1080px; height: 1920px; position: relative; overflow: hidden; background: #F3F6F4; color: #0F172A; font-family: "Segoe UI", Arial, Helvetica, sans-serif; }
+  .abs { position: absolute; }
+  svg.lines { position: absolute; left: 0; top: 0; z-index: 0; }
+
+  .kicker { font-size: 17px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: #4338CA; }
+  h1 { font-size: 50px; font-weight: 800; letter-spacing: -0.5px; margin-top: 6px; }
+  .sub { font-size: 23px; color: #334155; margin-top: 6px; }
+
+  .card { position: absolute; top: 230px; width: 420px; height: 672px; background: #fff; border-radius: 26px; padding: 24px; box-shadow: 0 1px 2px rgba(15,23,42,0.06), 0 10px 24px rgba(15,23,42,0.08); z-index: 1; }
+  .c-cust { left: 40px; border-top: 10px solid #EA580C; }
+  .c-store { left: 620px; border-top: 10px solid #15803D; }
+  .avatar { width: 140px; height: 140px; border-radius: 50%; margin: 0 auto; display: flex; align-items: center; justify-content: center; }
+  .av-cust { background: #FFF4ED; }
+  .av-store { background: #ECFDF3; }
+  .who { height: 46px; margin-top: 12px; text-align: center; }
+  .who b { display: block; font-size: 26px; font-weight: 800; line-height: 1.2; }
+  .who span { font-size: 17px; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 1.2px; }
+
+  .bub { height: 64px; margin-top: 16px; padding: 0 18px; display: flex; align-items: center; font-size: 20px; font-weight: 600; line-height: 1.2; }
+  .card .bub:first-of-type { margin-top: 20px; }
+  .b-cust { background: #FFF4ED; color: #7C2D12; border-radius: 24px 24px 24px 6px; }
+  .b-store { background: #ECFDF3; color: #14532D; border-radius: 24px 24px 6px 24px; justify-content: flex-end; text-align: right; }
+
+  .pill { margin-top: 32px; height: 70px; border-radius: 35px; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 19px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; }
+  .pill small { font-size: 15px; font-weight: 600; letter-spacing: 0.5px; text-transform: none; opacity: 0.95; }
+  .p-web { background: #EA580C; }
+  .p-app { background: #15803D; }
+
+  .hub { position: absolute; left: 150px; top: 1000px; width: 780px; height: 360px; border-radius: 28px; background: linear-gradient(135deg, #312E81 0%, #4338CA 100%); color: #fff; text-align: center; padding-top: 22px; z-index: 1; box-shadow: 0 10px 28px rgba(49,46,129,0.35); }
+  .hub h2 { font-size: 52px; font-weight: 800; letter-spacing: -0.5px; }
+  .hub p { font-size: 21px; color: #E0E7FF; margin-top: 2px; }
+  .hb { position: absolute; top: 140px; width: 180px; height: 180px; border-radius: 50%; background: #fff; color: #312E81; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 12px; }
+  .hb b { font-size: 24px; font-weight: 800; line-height: 1.15; }
+  .hb span { font-size: 16px; color: #475569; margin-top: 4px; line-height: 1.25; }
+
+  .jtitle { position: absolute; left: 0; width: 1080px; top: 1450px; text-align: center; font-size: 27px; font-weight: 800; color: #0F172A; }
+  .jc { position: absolute; top: 1520px; width: 170px; height: 170px; border-radius: 50%; background: #fff; border: 5px solid; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 20px; font-weight: 800; line-height: 1.2; padding: 0 14px; box-shadow: 0 4px 12px rgba(15,23,42,0.08); z-index: 1; }
+  .j-c { border-color: #EA580C; color: #C2410C; }
+  .j-s { border-color: #15803D; color: #166534; }
+  .jarr { position: absolute; top: 1582px; width: 40px; text-align: center; font-size: 32px; font-weight: 800; color: #4338CA; z-index: 1; }
+  .jnote { position: absolute; left: 0; width: 1080px; top: 1718px; text-align: center; font-size: 20px; color: #334155; }
+
+  footer { position: absolute; left: 0; bottom: 0; width: 1080px; padding: 16px 48px 20px; background: #0F172A; color: #CBD5E1; font-size: 17px; }
+  footer b { color: #fff; }
+</style>
+</head>
+<body>
+
+<div class="abs" style="left:48px; top:40px; right:48px;">
+  <div class="kicker">ParamKirana · how an order flows</div>
+  <h1>Customer ↔ Kirana store</h1>
+  <div class="sub">Meera orders from Ravi Stores. Every step runs through ParamKirana.</div>
+</div>
+
+<svg class="lines" width="1080" height="1920" viewBox="0 0 1080 1920">
+  <line x1="250" y1="884" x2="250" y2="1000" stroke="#EA580C" stroke-width="5"/>
+  <line x1="830" y1="884" x2="830" y2="1000" stroke="#15803D" stroke-width="5"/>
+  <circle cx="250" cy="884" r="7" fill="#EA580C"/>
+  <circle cx="830" cy="884" r="7" fill="#15803D"/>
+  <circle cx="250" cy="1000" r="7" fill="#312E81"/>
+  <circle cx="830" cy="1000" r="7" fill="#312E81"/>
+  <line x1="436" y1="849" x2="644" y2="849" stroke="#64748B" stroke-width="4" stroke-dasharray="12 9"/>
+  <text x="540" y="842" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="600" fill="#334155">orders &amp; status</text>
+</svg>
+
+<div class="card c-cust">
+  <div class="avatar av-cust">
+    <svg width="96" height="96" viewBox="0 0 96 96">
+      <circle cx="48" cy="34" r="18" fill="#EA580C"/>
+      <path d="M18 90 Q18 56 48 56 Q78 56 78 90 Z" fill="#EA580C"/>
+    </svg>
+  </div>
+  <div class="who"><b>Meera</b><span>Customer</span></div>
+  <div class="bub b-cust">Opens Ravi's link</div>
+  <div class="bub b-cust">Searches "togari bele"</div>
+  <div class="bub b-cust">Orders, pays on delivery</div>
+  <div class="bub b-cust">Tracks status live</div>
+  <div class="pill p-web">Web storefront</div>
+</div>
+
+<div class="card c-store">
+  <div class="avatar av-store">
+    <svg width="96" height="96" viewBox="0 0 96 96">
+      <path d="M12 40 L20 18 L76 18 L84 40 Z" fill="#15803D"/>
+      <rect x="18" y="40" width="60" height="42" fill="#15803D"/>
+      <rect x="40" y="60" width="16" height="22" fill="#ECFDF3"/>
+    </svg>
+  </div>
+  <div class="who"><b>Ravi Stores</b><span>Kirana store</span></div>
+  <div class="bub b-store">Gets the order alert</div>
+  <div class="bub b-store">Accepts, fixes items</div>
+  <div class="bub b-store">Marks Ready, out for delivery</div>
+  <div class="bub b-store">Collects cash, marks Delivered</div>
+  <div class="pill p-app">Mobile app<small>owner app</small></div>
+</div>
+
+<div class="hub">
+  <h2>ParamKirana</h2>
+  <p>We connect customers and kirana stores</p>
+  <div class="hb" style="left:55px;"><b>Catalogs</b><span>master products + store prices</span></div>
+  <div class="hb" style="left:270px;"><b>Web interface</b><span>customer storefront</span></div>
+  <div class="hb" style="left:485px;"><b>Mobile app</b><span>store owner app</span></div>
+</div>
+
+<div class="jtitle">Every order passes through ParamKirana</div>
+<div class="jc j-c" style="left:40px;">Placed</div>
+<div class="jc j-s" style="left:240px;">Accepted</div>
+<div class="jc j-s" style="left:455px;">Ready</div>
+<div class="jc j-s" style="left:670px;">Out for delivery</div>
+<div class="jc j-s" style="left:870px;">Delivered</div>
+<div class="jarr" style="left:205px;">→</div>
+<div class="jarr" style="left:412px;">→</div>
+<div class="jarr" style="left:627px;">→</div>
+<div class="jarr" style="left:835px;">→</div>
+<div class="jnote">Both sides see the same status, updated at each step.</div>
+
+<footer>
+  <b>ParamKirana</b> · Working draft, 24 Oct 2026. Illustrative example: Meera orders from Ravi Stores.
+</footer>
+
+</body>
+</html>

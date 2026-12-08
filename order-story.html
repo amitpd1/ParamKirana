@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>One order, start to finish</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: #F3F6F4; }
+  body { width: 1080px; height: 1920px; display: flex; flex-direction: column; background: #F3F6F4; color: #0F172A; font-family: "Segoe UI", Arial, Helvetica, sans-serif; overflow: hidden; }
+
+  header { background: linear-gradient(135deg, #0B4B45 0%, #0F766E 100%); color: #fff; padding: 26px 48px 18px; }
+  .kicker { font-size: 17px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: #99F6E4; }
+  h1 { font-size: 50px; font-weight: 800; letter-spacing: -0.5px; margin-top: 6px; }
+  .sub { font-size: 23px; color: #E6FFFA; margin-top: 6px; }
+  .legend { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  .lg { font-size: 17px; font-weight: 700; color: #fff; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.45); }
+
+  main { padding: 18px 40px 0; display: flex; flex-direction: column; gap: 22px; }
+  .step { background: #fff; border-radius: 16px; border-left: 10px solid; padding: 20px 18px 20px 14px; display: grid; grid-template-columns: 52px 1fr; gap: 14px; box-shadow: 0 1px 2px rgba(15,23,42,0.06), 0 6px 16px rgba(15,23,42,0.06); }
+  .num { width: 46px; height: 46px; border-radius: 50%; color: #fff; font-size: 24px; font-weight: 800; display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+  .tag { font-size: 14px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; margin-right: 10px; vertical-align: 4px; }
+  .title { font-size: 28px; font-weight: 800; line-height: 1.15; }
+  .row { display: grid; grid-template-columns: 1fr 380px; gap: 16px; margin-top: 6px; align-items: center; }
+  .cap { font-size: 20px; line-height: 1.3; color: #334155; }
+  .mock { background: #F8FAFC; border: 2px solid #E2E8F0; border-radius: 12px; padding: 8px 12px; font-size: 18px; line-height: 1.3; }
+  .mock .l { display: flex; justify-content: space-between; font-weight: 800; }
+  .muted { color: #64748B; }
+  .btn { display: inline-block; color: #fff; font-weight: 800; padding: 2px 12px; border-radius: 8px; font-size: 17px; }
+  .done { color: #15803D; font-weight: 700; }
+  .now { color: #15803D; font-weight: 800; }
+
+  .o { border-left-color: #EA580C; } .o .num, .o .btn { background: #EA580C; } .o .tag { color: #C2410C; }
+  .i { border-left-color: #4338CA; } .i .num { background: #4338CA; } .i .tag { color: #3730A3; }
+  .s { border-left-color: #334155; } .s .num { background: #334155; } .s .tag { color: #334155; }
+  .g { border-left-color: #15803D; } .g .num, .g .btn { background: #15803D; } .g .tag { color: #166534; }
+
+  .band { margin-top: 10px; margin-left: 40px; margin-right: 40px; background: #fff; border: 2px solid #A5B4FC; border-radius: 16px; padding: 14px 20px 16px; }
+  .band h2 { font-size: 24px; font-weight: 800; color: #3730A3; }
+  .flow { display: grid; grid-template-columns: 1fr 60px 1fr; grid-template-rows: auto auto; gap: 10px 0; margin-top: 8px; align-items: center; }
+  .master { grid-row: 1 / 3; background: #E0E7FF; border-radius: 12px; padding: 14px 16px; font-size: 19px; line-height: 1.35; height: 100%; }
+  .box { background: #EEF2FF; border-radius: 12px; padding: 10px 14px; font-size: 19px; line-height: 1.35; }
+  .box b, .master b { display: block; font-size: 14px; letter-spacing: 1.2px; text-transform: uppercase; color: #3730A3; margin-bottom: 4px; }
+  .arr { text-align: center; font-size: 30px; color: #4338CA; font-weight: 800; }
+
+  footer { margin-top: auto; padding: 12px 48px 16px; background: #0F172A; color: #CBD5E1; font-size: 17px; }
+  footer b { color: #fff; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="kicker">Ravi Stores · Order #1043</div>
+  <h1>One order, start to finish</h1>
+  <div class="sub">Meera orders from Ravi Stores. The order reaches Ravi's phone and then Meera's.</div>
+  <div class="legend">
+    <span class="lg">Web storefront</span>
+    <span class="lg">Catalog</span>
+    <span class="lg">Server</span>
+    <span class="lg">Owner app</span>
+  </div>
+</header>
+
+<main>
+  <div class="step o">
+    <div class="num">1</div>
+    <div>
+      <div class="title"><span class="tag">Web storefront</span>Meera opens Ravi Stores' link</div>
+      <div class="row">
+        <div class="cap">She taps yourapp.in/ravi-stores, or Ravi's QR code. The page shows only what Ravi stocks, at Ravi's prices.</div>
+        <div class="mock">
+          <div class="l"><span>Ravi Stores</span><span class="done">Open now</span></div>
+          <div class="muted">Delivery ₹20 · Minimum ₹100</div>
+          <div style="margin-top:4px">Milk 500 ml · ₹28</div>
+          <div>Toor dal 1 kg · ₹170</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step i">
+    <div class="num">2</div>
+    <div>
+      <div class="title"><span class="tag">Catalog</span>She searches 'togari bele'</div>
+      <div class="row">
+        <div class="cap">Search matches Kannada, English and common spellings to one master product. Ravi's price and stock come from his store catalog.</div>
+        <div class="mock">
+          <div class="muted">Search: togari bele</div>
+          <div style="margin-top:4px"><b>Toor dal 1 kg, Brand X</b></div>
+          <div>₹170 · <span class="done">In stock at Ravi</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step o">
+    <div class="num">3</div>
+    <div>
+      <div class="title"><span class="tag">Web storefront</span>She orders and pays on delivery</div>
+      <div class="row">
+        <div class="cap">One cart, one store. The order is saved as 'Placed'. Nothing is sent over WhatsApp.</div>
+        <div class="mock">
+          <div>Toor dal 1 kg ₹170</div>
+          <div>Milk 500 ml × 2 ₹56 · Bread ₹45</div>
+          <div>Delivery ₹20 · Cash on delivery</div>
+          <div style="font-weight:800">Total ₹291 <span class="btn">Place order</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step s">
+    <div class="num">4</div>
+    <div>
+      <div class="title"><span class="tag">Server</span>The alert goes to Ravi's phone</div>
+      <div class="row">
+        <div class="cap">The order is linked to Ravi Stores. A free push notification goes to his owner app with a loud shop-bell sound. Target: under 10 seconds.</div>
+        <div class="mock">
+          <div class="l"><span>Order #1043</span><span>→ Ravi Stores</span></div>
+          <div class="muted">Push sent to 1 device</div>
+          <div style="margin-top:4px">Waiting for Accept · 60 s timer</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step g">
+    <div class="num">5</div>
+    <div>
+      <div class="title"><span class="tag">Owner app</span>Ravi accepts and fixes one item</div>
+      <div class="row">
+        <div class="cap">Meera's order #1043. Bread is sold out, so Ravi unticks it. The total drops to ₹246, and Meera is told.</div>
+        <div class="mock">
+          <div><input type="checkbox" checked disabled> Toor dal 1 kg ₹170</div>
+          <div><input type="checkbox" checked disabled> Milk 500 ml × 2 ₹56</div>
+          <div><input type="checkbox" disabled> <span class="muted" style="text-decoration:line-through">Bread ₹45 (sold out)</span></div>
+          <div style="font-weight:800">Total ₹246 <span class="btn">Accept</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step g">
+    <div class="num">6</div>
+    <div>
+      <div class="title"><span class="tag">Owner app → Meera's page</span>Ravi marks Ready, then Out for delivery</div>
+      <div class="row">
+        <div class="cap">Each tap updates Meera's order page. She sees the live status without calling the store.</div>
+        <div class="mock">
+          <div class="done">Placed · Accepted · Ready</div>
+          <div class="now">Out for delivery (now)</div>
+          <div class="muted">Delivered: next</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="step g">
+    <div class="num">7</div>
+    <div>
+      <div class="title"><span class="tag">Owner app</span>Delivered and paid</div>
+      <div class="row">
+        <div class="cap">Ravi taps Delivered and collects ₹246 in cash. The order joins his daily sales summary.</div>
+        <div class="mock">
+          <div class="l"><span>Status</span><span class="done">Delivered</span></div>
+          <div>Paid ₹246 (cash)</div>
+          <div class="muted">Today so far: 14 orders (example)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="band">
+  <h2>Behind the scenes: one product record, separate store prices and stock</h2>
+  <div class="flow">
+    <div class="master">
+      <b>Master catalog · we maintain</b>
+      Toor dal 1 kg · Brand X · MRP ₹180 · photo · names in English and Kannada
+    </div>
+    <div class="arr">→</div>
+    <div class="box"><b>Ravi's store catalog</b>Lists it · price ₹170 · in stock</div>
+    <div class="arr">→</div>
+    <div class="box"><b>Sri Lakshmi's store catalog</b>Doesn't list it · not shown to customers</div>
+  </div>
+</div>
+
+<footer>
+  <b>yourapp.in/ravi-stores</b> · Working draft, 24 Oct 2026. Prices and totals are illustrative.
+</footer>
+
+</body>
+</html>
