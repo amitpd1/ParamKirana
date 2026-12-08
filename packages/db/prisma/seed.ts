@@ -374,8 +374,13 @@ async function main(): Promise<void> {
   try {
     logger.info('Applying RLS policies and trigram indexes...');
     const rlsSql = readFileSync(resolve(__dirname, 'sql/rls_and_indexes.sql'), 'utf-8');
-    // Execute SQL statements safely (the DO block contains internal semicolons so run via executeRawUnsafe)
-    await prisma.$executeRawUnsafe(rlsSql);
+    const statements = rlsSql
+      .split(/^-- @statement\s*$/m)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    for (const stmt of statements) {
+      await prisma.$executeRawUnsafe(stmt);
+    }
 
     logger.info('Seeding platform users...');
     const adminUser = await prisma.user.upsert({
@@ -573,45 +578,43 @@ async function main(): Promise<void> {
     });
 
     logger.info('Stocking demo stores with distinct prices for RLS & storefront testing...');
-    await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'true', true)`;
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'true', true)`;
 
-      for (const mp of masterProducts) {
-        const weightSteps = mp.unitType === 'LOOSE_WEIGHT' ? [250, 500, 1000] : [];
-
-        // Store A sells at 5% below MRP
-        await tx.storeProduct.upsert({
-          where: { storeId_masterProductId: { storeId: storeA.id, masterProductId: mp.id } },
-          update: {},
-          create: {
-            storeId: storeA.id,
-            masterProductId: mp.id,
-            categoryId: mp.categoryId,
-            pricePaise: Math.max(100, Math.round((mp.mrpPaise * 0.95) / 100) * 100),
-            mrpPaise: mp.mrpPaise,
-            unitType: mp.unitType,
-            weightStepsGrams: weightSteps,
-            inStock: true,
-          },
+        const storeProductRows = masterProducts.flatMap((mp) => {
+          const weightSteps = mp.unitType === 'LOOSE_WEIGHT' ? [250, 500, 1000] : [];
+          return [
+            {
+              storeId: storeA.id,
+              masterProductId: mp.id,
+              categoryId: mp.categoryId,
+              pricePaise: Math.max(100, Math.round((mp.mrpPaise * 0.95) / 100) * 100),
+              mrpPaise: mp.mrpPaise,
+              unitType: mp.unitType,
+              weightStepsGrams: weightSteps,
+              inStock: true,
+            },
+            {
+              storeId: storeB.id,
+              masterProductId: mp.id,
+              categoryId: mp.categoryId,
+              pricePaise: mp.mrpPaise,
+              mrpPaise: mp.mrpPaise,
+              unitType: mp.unitType,
+              weightStepsGrams: weightSteps,
+              inStock: true,
+            },
+          ];
         });
 
-        // Store B sells at MRP
-        await tx.storeProduct.upsert({
-          where: { storeId_masterProductId: { storeId: storeB.id, masterProductId: mp.id } },
-          update: {},
-          create: {
-            storeId: storeB.id,
-            masterProductId: mp.id,
-            categoryId: mp.categoryId,
-            pricePaise: mp.mrpPaise,
-            mrpPaise: mp.mrpPaise,
-            unitType: mp.unitType,
-            weightStepsGrams: weightSteps,
-            inStock: true,
-          },
+        await tx.storeProduct.createMany({
+          data: storeProductRows,
+          skipDuplicates: true,
         });
-      }
-    });
+      },
+      { timeout: 30_000 },
+    );
 
     logger.info('Seeding default feature flags & house ad slots...');
     const defaultFlags = [

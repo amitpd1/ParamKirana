@@ -1,24 +1,31 @@
 -- Enable PostgreSQL Row-Level Security (RLS) on all store-scoped tables
 -- and create trigram search indexes on master_products.
+-- Each SQL command is delimited by `-- @statement` so both psql and Prisma seed.ts can run it.
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
--- Trigram search indexes for English & Kannada fuzzy catalog search
+-- @statement
 CREATE INDEX IF NOT EXISTS idx_master_products_name_en_trgm
   ON master_products USING GIN (name_en gin_trgm_ops);
 
+-- @statement
 CREATE INDEX IF NOT EXISTS idx_master_products_name_kn_trgm
   ON master_products USING GIN (name_kn gin_trgm_ops);
 
+-- @statement
 CREATE INDEX IF NOT EXISTS idx_master_products_synonyms_gin
   ON master_products USING GIN (synonyms);
 
--- Ensure restricted app role has CRUD grants on all current tables
+-- @statement
 GRANT USAGE ON SCHEMA public TO paramkirana_app;
+
+-- @statement
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO paramkirana_app;
+
+-- @statement
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO paramkirana_app;
 
--- Apply strict tenant isolation RLS policies on every store-scoped table
+-- @statement
 DO $$
 DECLARE
   tbl text;
@@ -55,10 +62,16 @@ BEGIN
 END
 $$;
 
--- Audit logs: allow system bypass OR matching store_id when store_id is set
+-- @statement
 ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+
+-- @statement
 ALTER TABLE audit_logs FORCE ROW LEVEL SECURITY;
+
+-- @statement
 DROP POLICY IF EXISTS tenant_isolation_policy ON audit_logs;
+
+-- @statement
 CREATE POLICY tenant_isolation_policy ON audit_logs
   USING (
     current_setting('app.bypass_rls', true) = 'true'

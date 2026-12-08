@@ -1,11 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
 import { createPrismaClient } from './client.js';
 import { withStoreContext, withSystemContext } from './rls.helper.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 const hasLiveDb = Boolean(process.env['DATABASE_URL']);
 
 describe.skipIf(!hasLiveDb)('PostgreSQL Row-Level Security (Cross-Store Isolation)', () => {
   const appPrisma = createPrismaClient(process.env['DATABASE_URL']);
+
+  afterAll(async () => {
+    await appPrisma.$disconnect();
+  });
 
   it('connects using a restricted non-superuser, NOBYPASSRLS role', async () => {
     const rows = await appPrisma.$queryRaw<
@@ -65,11 +75,23 @@ describe.skipIf(!hasLiveDb)('PostgreSQL Row-Level Security (Cross-Store Isolatio
   });
 });
 
-describe('RLS helper input validation', () => {
+describe('RLS helper input validation & SQL splitting', () => {
   it('rejects non-UUID storeId before opening a transaction', async () => {
     const dummy = createPrismaClient('postgresql://user:pass@localhost:5432/db');
     await expect(
       withStoreContext(dummy, 'not-a-uuid', async () => 'unreachable'),
     ).rejects.toThrow('Invalid storeId UUID');
+  });
+
+  it('splits rls_and_indexes.sql into single executable PostgreSQL statements', () => {
+    const sql = readFileSync(resolve(__dirname, '../prisma/sql/rls_and_indexes.sql'), 'utf-8');
+    const statements = sql
+      .split(/^-- @statement\s*$/m)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+    expect(statements.length).toBe(12);
+    expect(statements[0]).toContain('CREATE EXTENSION IF NOT EXISTS pg_trgm');
+    expect(statements.some((s) => s.startsWith('DO $$'))).toBe(true);
+    expect(statements[statements.length - 1]).toContain('CREATE POLICY tenant_isolation_policy ON audit_logs');
   });
 });
