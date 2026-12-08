@@ -1,0 +1,19 @@
+{
+  "order.status.PLACED": "ಅಂಗಡಿಯ ಒಪ್ಪಿಗೆಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ",
+  "order.status.ACCEPTED": "ಅಂಗಡಿ ಒಪ್ಪಿಕೊಂಡಿದೆ",
+  "order.status.READY": "ಸಿದ್ಧವಾಗಿದೆ",
+  "order.status.OUT_FOR_DELIVERY": "ಡೆಲಿವರಿಗೆ ಹೊರಟಿದೆ",
+  "order.status.DELIVERED": "ತಲುಪಿಸಲಾಗಿದೆ",
+  "order.status.REJECTED": "ಅಂಗಡಿ ನಿರಾಕರಿಸಿದೆ",
+  "order.status.DECLINED_TIMEOUT": "ಅಂಗಡಿಯಿಂದ ಸಮಯಕ್ಕೆ ಉತ್ತರ ಬರಲಿಲ್ಲ",
+  "order.status.CANCELLED": "ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ",
+  "payment.trust_notice": "ನೀವು ನೇರವಾಗಿ ಅಂಗಡಿಗೆ ಪಾವತಿಸುತ್ತೀರಿ (ನಗದು ಅಥವಾ UPI).",
+  "owner.tab.orders": "ಆರ್ಡರ್‌ಗಳು",
+  "owner.tab.items": "ವಸ್ತುಗಳು",
+  "owner.tab.share": "ಹಂಚಿಕೊಳ್ಳಿ",
+  "owner.tab.more": "ಇನ್ನಷ್ಟು",
+  "owner.stock.on": "ಸ್ಟಾಕ್ ಇದೆ",
+  "owner.stock.off": "ಸ್ಟಾಕ್ ಇಲ್ಲ",
+  "error.restricted_item": "ಈ ವಸ್ತುವನ್ನು ಪರಂ ಕಿರಾಣಾದಲ್ಲಿ ಮಾರಾಟ ಮಾಡಲು ಅನುಮತಿ ಇಲ್ಲ.",
+  "error.order_already_handled": "ಈ ಆರ್ಡರ್ ಅನ್ನು ಈಗಾಗಲೇ ನಿರ್ವಹಿಸಲಾಗಿದೆ."
+}

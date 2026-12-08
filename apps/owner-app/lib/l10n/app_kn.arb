@@ -1,0 +1,14 @@
+{
+  "@@locale": "kn",
+  "appTitle": "ಪರಂ ಕಿರಾಣಾ ಮಾಲೀಕರು",
+  "tabOrders": "ಆರ್ಡರ್‌ಗಳು",
+  "tabItems": "ವಸ್ತುಗಳು",
+  "tabShare": "ಹಂಚಿಕೊಳ್ಳಿ",
+  "tabMore": "ಇನ್ನಷ್ಟು",
+  "shopStatusOnline": "ಆನ್‌ಲೈನ್",
+  "shopStatusClosed": "ಅಂಗಡಿ ಮುಚ್ಚಿದೆ",
+  "emptyOrdersToday": "ಇಂದು ಇನ್ನೂ ಯಾವುದೇ ಆರ್ಡರ್ ಇಲ್ಲ. ಆರ್ಡರ್ ಪಡೆಯಲು ನಿಮ್ಮ ಅಂಗಡಿ ಲಿಂಕ್ ಹಂಚಿಕೊಳ್ಳಿ.",
+  "stockOn": "ಸ್ಟಾಕ್ ಇದೆ",
+  "stockOff": "ಸ್ಟಾಕ್ ಇಲ್ಲ",
+  "aiAssistantTitle": "ಧ್ವನಿ ಮತ್ತು ಚಾಟ್ ಸಹಾಯಕ"
+}

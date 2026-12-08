@@ -1,0 +1,237 @@
+import { z } from 'zod';
+import { FulfillmentTypeSchema, OrderStatusSchema } from '../order-state.js';
+
+export const USER_ROLES = ['CUSTOMER', 'OWNER', 'STAFF', 'ADMIN'] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+export const UserRoleSchema = z.enum(USER_ROLES);
+
+export const STORE_VERTICALS = [
+  'GROCERY',
+  'PRODUCE',
+  'BAKERY',
+  'STATIONERY',
+  'HARDWARE',
+  'APPAREL',
+  'ELECTRONICS',
+  'GENERAL',
+] as const;
+export type StoreVertical = (typeof STORE_VERTICALS)[number];
+export const StoreVerticalSchema = z.enum(STORE_VERTICALS);
+
+export const FOOD_VERTICALS: ReadonlySet<StoreVertical> = new Set([
+  'GROCERY',
+  'PRODUCE',
+  'BAKERY',
+]);
+
+export function verticalRequiresFssai(vertical: StoreVertical): boolean {
+  return FOOD_VERTICALS.has(vertical);
+}
+
+export const STORE_STATUSES = [
+  'DRAFT',
+  'PENDING_VERIFICATION',
+  'LIVE',
+  'SUSPENDED',
+] as const;
+export type StoreStatus = (typeof STORE_STATUSES)[number];
+export const StoreStatusSchema = z.enum(STORE_STATUSES);
+
+export const UNIT_TYPES = [
+  'PACKED',
+  'LOOSE_WEIGHT',
+  'LOOSE_VOLUME',
+  'PIECE',
+  'VARIANT',
+] as const;
+export type UnitType = (typeof UNIT_TYPES)[number];
+export const UnitTypeSchema = z.enum(UNIT_TYPES);
+
+export const PAYMENT_METHODS = ['CASH', 'UPI_DIRECT'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const PaymentMethodSchema = z.enum(PAYMENT_METHODS);
+
+export const ORDER_ROUTING_MODES = [
+  'DIRECT',
+  'ASSOCIATE_FALLBACK',
+  'SPLIT_FULFILLMENT',
+] as const;
+export type OrderRoutingMode = (typeof ORDER_ROUTING_MODES)[number];
+export const OrderRoutingModeSchema = z.enum(ORDER_ROUTING_MODES);
+
+export const IndianPhoneSchema = z
+  .string()
+  .trim()
+  .regex(/^(\+91)?[6-9]\d{9}$/, 'Must be a valid 10-digit Indian mobile number')
+  .transform((val) => (val.startsWith('+91') ? val : `+91${val}`));
+
+export const IndianPincodeSchema = z
+  .string()
+  .trim()
+  .regex(/^[1-9]\d{5}$/, 'Must be a valid 6-digit Indian pincode');
+
+// --- Auth Schemas ---
+export const OtpRequestSchema = z.object({
+  phone: IndianPhoneSchema,
+  purpose: z.enum(['LOGIN', 'CHECKOUT']).default('LOGIN'),
+  roleHint: UserRoleSchema.optional(),
+});
+
+export const OtpVerifySchema = z.object({
+  phone: IndianPhoneSchema,
+  code: z.string().regex(/^\d{6}$/, 'OTP must be 6 digits'),
+  deviceId: z.string().min(4).max(128),
+  platform: z.enum(['WEB', 'ANDROID', 'IOS']).default('WEB'),
+  consentVersion: z.string().min(1).max(32).default('1.0'),
+  language: z.enum(['en', 'kn']).default('en'),
+  isAge18Plus: z.literal(true),
+  name: z.string().trim().min(1).max(80).optional(),
+});
+
+export const RefreshTokenSchema = z.object({
+  refreshToken: z.string().min(16),
+  deviceId: z.string().min(4).max(128),
+});
+
+export const RegisterDeviceTokenSchema = z.object({
+  deviceId: z.string().min(4).max(128),
+  fcmToken: z.string().min(10).max(512),
+  platform: z.enum(['ANDROID', 'IOS', 'WEB']).default('ANDROID'),
+  ramMb: z.number().int().positive().max(65_536).optional(),
+  androidApiLevel: z.number().int().positive().max(100).optional(),
+  abi: z.string().max(32).optional(),
+  manufacturer: z.string().max(64).optional(),
+});
+
+// --- Store & Catalog Schemas ---
+export const CreateStoreSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  vertical: StoreVerticalSchema.default('GROCERY'),
+  tagline: z.string().trim().max(140).optional(),
+  addressLine: z.string().trim().min(4).max(240),
+  landmark: z.string().trim().max(140).optional(),
+  city: z.string().trim().min(2).max(80),
+  pincode: IndianPincodeSchema,
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+  fssaiNumber: z.string().trim().regex(/^\d{14}$/, 'FSSAI number must be 14 digits').optional(),
+  upiId: z.string().trim().min(3).max(100).optional(),
+  upiPayeeName: z.string().trim().min(2).max(100).optional(),
+  whatsappNumber: IndianPhoneSchema.optional(),
+  supportsPickup: z.boolean().default(true),
+  supportsDelivery: z.boolean().default(true),
+  deliveryPincodes: z.array(IndianPincodeSchema).default([]),
+  minOrderPaise: z.number().int().min(0).default(0),
+  deliveryFeePaise: z.number().int().min(0).default(0),
+  freeDeliveryAbovePaise: z.number().int().min(0).optional(),
+  defaultLanguage: z.enum(['en', 'kn']).default('en'),
+});
+
+export const BulkAddCatalogSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        masterProductId: z.string().uuid(),
+        pricePaise: z.number().int().positive().optional(),
+      }),
+    )
+    .min(1)
+    .max(500),
+  defaultDiscountPercent: z.number().min(0).max(50).default(0),
+});
+
+export const UpdateStoreProductSchema = z.object({
+  pricePaise: z.number().int().positive().max(100_000_000).optional(),
+  inStock: z.boolean().optional(),
+  isFeatured: z.boolean().optional(),
+  weightStepsGrams: z.array(z.number().int().min(50).max(25_000)).min(1).max(6).optional(),
+  attributesJson: z.record(z.unknown()).optional(),
+});
+
+export const CreateCustomItemSchema = z.object({
+  nameEn: z.string().trim().min(2).max(120),
+  nameKn: z.string().trim().max(120).optional(),
+  categoryId: z.string().uuid(),
+  pricePaise: z.number().int().positive().max(100_000_000),
+  mrpPaise: z.number().int().positive().max(100_000_000).optional(),
+  unitType: UnitTypeSchema.default('PACKED'),
+  weightStepsGrams: z.array(z.number().int().min(50).max(25_000)).optional(),
+  imageUrl: z.string().url().optional(),
+  attributesJson: z.record(z.unknown()).optional(),
+});
+
+// --- Cart & Order Schemas ---
+export const CartItemInputSchema = z.object({
+  storeProductId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(99),
+  selectedWeightGrams: z.number().int().min(50).max(25_000).optional(),
+});
+
+export const UpsertCartSchema = z.object({
+  fulfillmentType: FulfillmentTypeSchema.default('PICKUP'),
+  items: z.array(CartItemInputSchema).max(100),
+});
+
+export const DeliveryAddressSnapshotSchema = z.object({
+  label: z.string().trim().max(40).default('Home'),
+  addressLine: z.string().trim().min(4).max(240),
+  landmark: z.string().trim().min(2).max(140),
+  pincode: IndianPincodeSchema,
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+});
+
+export const PlaceOrderSchema = z.object({
+  fulfillmentType: FulfillmentTypeSchema,
+  paymentMethod: PaymentMethodSchema.default('CASH'),
+  items: z.array(CartItemInputSchema).min(1).max(100),
+  deliveryAddress: DeliveryAddressSnapshotSchema.optional(),
+  customerNote: z.string().trim().max(240).optional(),
+});
+
+export const AcceptOrderSchema = z.object({
+  estimatedReadyMinutes: z.number().int().min(5).max(240).default(20),
+});
+
+export const RejectOrderSchema = z.object({
+  reason: z.string().trim().min(2).max(200),
+});
+
+export const EditOrderItemsSchema = z.object({
+  updates: z
+    .array(
+      z.object({
+        orderItemId: z.string().uuid(),
+        status: z.enum(['ACTIVE', 'UNAVAILABLE_REMOVED', 'QUANTITY_ADJUSTED']),
+        quantity: z.number().int().min(0).max(99).optional(),
+      }),
+    )
+    .min(1),
+});
+
+export const TransitionOrderStatusSchema = z.object({
+  toStatus: OrderStatusSchema,
+  reason: z.string().trim().max(200).optional(),
+});
+
+export const EscalationConfigSchema = z.object({
+  stepsSec: z.tuple([
+    z.number().int().min(0),
+    z.number().int().positive(),
+    z.number().int().positive(),
+    z.number().int().positive(),
+    z.number().int().positive(),
+  ]),
+});
+
+export const UpdateFeatureFlagSchema = z.object({
+  defaultValue: z.unknown().optional(),
+  killSwitch: z.boolean().optional(),
+  override: z
+    .object({
+      scopeType: z.enum(['CITY', 'STORE']),
+      scopeId: z.string().min(1),
+      value: z.unknown(),
+    })
+    .optional(),
+});

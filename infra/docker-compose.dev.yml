@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: paramkirana-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: paramkirana_admin
+      POSTGRES_PASSWORD: paramkirana_admin_dev
+      POSTGRES_DB: paramkirana
+    ports:
+      - "5432:5432"
+    volumes:
+      - paramkirana_pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paramkirana_admin -d paramkirana"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: paramkirana-valkey
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - paramkirana_valkeydata:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  paramkirana_pgdata:
+  paramkirana_valkeydata:
