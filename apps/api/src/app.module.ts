@@ -7,6 +7,7 @@ import { DevSimulatorController } from './dev-tools/dev-simulator.controller';
 import { RealtimeGateway } from './events/realtime.gateway';
 import { HealthController } from './health/health.controller';
 import { OwnerAuthModule } from './modules/owner-auth/owner-auth.module';
+import { OwnerCatalogModule } from './modules/owner-catalog/owner-catalog.module';
 import { StoresModule } from './modules/stores/stores.module';
 
 const isProduction = process.env['NODE_ENV'] === 'production';
@@ -18,6 +19,7 @@ const isProduction = process.env['NODE_ENV'] === 'production';
     AdaptersModule,
     OwnerAuthModule,
     StoresModule,
+    OwnerCatalogModule,
   ],
   controllers: [
     HealthController,
