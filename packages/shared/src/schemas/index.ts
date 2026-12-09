@@ -104,10 +104,54 @@ export const RegisterDeviceTokenSchema = z.object({
 });
 
 // --- Store & Catalog Schemas ---
+export const THEME_PALETTE_KEYS = [
+  'emerald',
+  'saffron',
+  'indigo',
+  'terracotta',
+  'slate',
+] as const;
+export type ThemePaletteKey = (typeof THEME_PALETTE_KEYS)[number];
+export const ThemePaletteKeySchema = z.enum(THEME_PALETTE_KEYS);
+
+const TimeHHMMSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be in 24-hour HH:MM format');
+
+export const StoreDayHoursSchema = z.object({
+  open: z.boolean(),
+  openTime: TimeHHMMSchema,
+  closeTime: TimeHHMMSchema,
+});
+
+export const StoreHoursSchema = z.object({
+  mon: StoreDayHoursSchema,
+  tue: StoreDayHoursSchema,
+  wed: StoreDayHoursSchema,
+  thu: StoreDayHoursSchema,
+  fri: StoreDayHoursSchema,
+  sat: StoreDayHoursSchema,
+  sun: StoreDayHoursSchema,
+});
+export type StoreHours = z.infer<typeof StoreHoursSchema>;
+
+export const DEFAULT_STORE_HOURS: StoreHours = {
+  mon: { open: true, openTime: '07:00', closeTime: '22:00' },
+  tue: { open: true, openTime: '07:00', closeTime: '22:00' },
+  wed: { open: true, openTime: '07:00', closeTime: '22:00' },
+  thu: { open: true, openTime: '07:00', closeTime: '22:00' },
+  fri: { open: true, openTime: '07:00', closeTime: '22:00' },
+  sat: { open: true, openTime: '07:00', closeTime: '22:00' },
+  sun: { open: true, openTime: '07:00', closeTime: '22:00' },
+};
+
 export const CreateStoreSchema = z.object({
   name: z.string().trim().min(2).max(100),
   vertical: StoreVerticalSchema.default('GROCERY'),
   tagline: z.string().trim().max(140).optional(),
+  logoUrl: z.string().trim().max(500).optional(),
+  bannerUrl: z.string().trim().max(500).optional(),
+  themePaletteKey: ThemePaletteKeySchema.default('emerald'),
   addressLine: z.string().trim().min(4).max(240),
   landmark: z.string().trim().max(140).optional(),
   city: z.string().trim().min(2).max(80),
@@ -118,6 +162,8 @@ export const CreateStoreSchema = z.object({
   upiId: z.string().trim().min(3).max(100).optional(),
   upiPayeeName: z.string().trim().min(2).max(100).optional(),
   whatsappNumber: IndianPhoneSchema.optional(),
+  whatsappOptIn: z.boolean().default(false),
+  hoursJson: StoreHoursSchema.optional(),
   supportsPickup: z.boolean().default(true),
   supportsDelivery: z.boolean().default(true),
   deliveryPincodes: z.array(IndianPincodeSchema).default([]),
@@ -125,6 +171,39 @@ export const CreateStoreSchema = z.object({
   deliveryFeePaise: z.number().int().min(0).default(0),
   freeDeliveryAbovePaise: z.number().int().min(0).optional(),
   defaultLanguage: z.enum(['en', 'kn']).default('en'),
+});
+
+export const UpdateStoreSchema = z.object({
+  name: z.string().trim().min(2).max(100).optional(),
+  tagline: z.string().trim().max(140).nullable().optional(),
+  logoUrl: z.string().trim().max(500).nullable().optional(),
+  bannerUrl: z.string().trim().max(500).nullable().optional(),
+  themePaletteKey: ThemePaletteKeySchema.optional(),
+  whatsappNumber: IndianPhoneSchema.nullable().optional(),
+  whatsappOptIn: z.boolean().optional(),
+  addressLine: z.string().trim().min(4).max(240).optional(),
+  landmark: z.string().trim().max(140).nullable().optional(),
+  city: z.string().trim().min(2).max(80).optional(),
+  pincode: IndianPincodeSchema.optional(),
+  lat: z.number().min(-90).max(90).nullable().optional(),
+  lng: z.number().min(-180).max(180).nullable().optional(),
+  fssaiNumber: z
+    .string()
+    .trim()
+    .regex(/^\d{14}$/, 'FSSAI number must be 14 digits')
+    .nullable()
+    .optional(),
+  upiId: z.string().trim().min(3).max(100).nullable().optional(),
+  upiPayeeName: z.string().trim().min(2).max(100).nullable().optional(),
+  isOpenNow: z.boolean().optional(),
+  hoursJson: StoreHoursSchema.optional(),
+  supportsPickup: z.boolean().optional(),
+  supportsDelivery: z.boolean().optional(),
+  deliveryPincodes: z.array(IndianPincodeSchema).optional(),
+  minOrderPaise: z.number().int().min(0).optional(),
+  deliveryFeePaise: z.number().int().min(0).optional(),
+  freeDeliveryAbovePaise: z.number().int().min(0).nullable().optional(),
+  defaultLanguage: z.enum(['en', 'kn']).optional(),
 });
 
 export const BulkAddCatalogSchema = z.object({
