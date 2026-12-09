@@ -234,9 +234,37 @@ export const CreateCustomItemSchema = z.object({
   pricePaise: z.number().int().positive().max(100_000_000),
   mrpPaise: z.number().int().positive().max(100_000_000).optional(),
   unitType: UnitTypeSchema.default('PACKED'),
-  weightStepsGrams: z.array(z.number().int().min(50).max(25_000)).optional(),
-  imageUrl: z.string().url().optional(),
+  weightStepsGrams: z.array(z.number().int().min(50).max(25_000)).min(1).max(6).optional(),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (val) =>
+        val.startsWith('/uploads/') || val.startsWith('https://') || val.startsWith('http://'),
+      'Image URL must be an http(s) URL or /uploads/ path',
+    )
+    .optional(),
   attributesJson: z.record(z.unknown()).optional(),
+});
+
+export const OwnerMasterCatalogQuerySchema = z.object({
+  categoryId: z.string().uuid().optional(),
+  q: z.string().trim().min(1).max(100).optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export const OwnerCatalogItemsQuerySchema = z.object({
+  q: z.string().trim().min(1).max(100).optional(),
+  categoryId: z.string().uuid().optional(),
+  inStock: z
+    .enum(['true', 'false'])
+    .transform((val) => val === 'true')
+    .optional(),
+  updatedSince: z.string().datetime({ offset: true }).optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
 });
 
 // --- Cart & Order Schemas ---
