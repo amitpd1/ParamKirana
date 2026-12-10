@@ -321,6 +321,31 @@ export const TransitionOrderStatusSchema = z.object({
   reason: z.string().trim().max(200).optional(),
 });
 
+const IsoDateYYYYMMDDSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format');
+
+export const OwnerOrdersQuerySchema = z.object({
+  status: OrderStatusSchema.optional(),
+  date: IsoDateYYYYMMDDSchema.optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export const MarkPaymentReceivedSchema = z.object({
+  method: PaymentMethodSchema.optional(),
+  amountPaise: z.number().int().positive().max(100_000_000).optional(),
+});
+
+export const OwnerDailySummaryQuerySchema = z.object({
+  date: IsoDateYYYYMMDDSchema.optional(),
+});
+
+export const DeliveryHelperDeliverSchema = z.object({
+  paymentReceived: z.boolean().default(false),
+  paymentMethod: PaymentMethodSchema.optional(),
+});
+
 export const EscalationConfigSchema = z.object({
   stepsSec: z.tuple([
     z.number().int().min(0),
