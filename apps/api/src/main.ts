@@ -2,9 +2,11 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { validateRuntimeSecurityConfig } from './common/env-security';
 import { appLogger } from './common/logger';
 
 async function bootstrap(): Promise<void> {
+  validateRuntimeSecurityConfig();
   const app = await NestFactory.create(AppModule, { logger: false });
   app.enableCors({ origin: true, credentials: true });
 

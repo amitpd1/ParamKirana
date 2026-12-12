@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { isDevToolsEnabled } from '../env-security';
 
 export const OTP_TTL_MS = 5 * 60 * 1000;
 export const OTP_MAX_ATTEMPTS = 3;
@@ -58,13 +59,13 @@ export class OtpSecurityService {
   }
 
   recordDevOtp(phone: string, code: string): void {
-    if (process.env['NODE_ENV'] !== 'production') {
+    if (isDevToolsEnabled()) {
       this.devLastOtpByPhone.set(phone, code);
     }
   }
 
   getDevLastOtp(phone: string): string | undefined {
-    if (process.env['NODE_ENV'] === 'production') {
+    if (!isDevToolsEnabled()) {
       return undefined;
     }
     return this.devLastOtpByPhone.get(phone);

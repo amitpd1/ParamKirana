@@ -24,6 +24,10 @@ import {
 import { type AccessTokenPayload, JwtTokenService } from '../../common/auth/jwt.service';
 import { FeatureFlagResolverService } from '../../common/feature-flag-resolver.service';
 import { appLogger } from '../../common/logger';
+import {
+  type TodayStoreSummary,
+  computeTodayStoreSummary,
+} from '../../common/order-summary.util';
 import { PrismaService } from '../../common/prisma.service';
 import { buildCandidateSlug, getIstTodayRangeUtc, slugifyStoreName } from './slug.util';
 
@@ -37,16 +41,7 @@ export interface UploadedImageFile {
   originalname: string;
 }
 
-export interface TodayStoreSummary {
-  dateIst: string;
-  totalOrders: number;
-  pendingOrders: number;
-  acceptedOrders: number;
-  deliveredOrders: number;
-  rejectedOrCancelledOrders: number;
-  grossSalesPaise: number;
-  pendingPaymentsCount: number;
-}
+export type { TodayStoreSummary };
 
 export interface OwnerStoreOverview {
   store: Store;
@@ -112,7 +107,8 @@ export class StoresService {
       false,
     );
     const devAutoApprove =
-      process.env['NODE_ENV'] !== 'production' && process.env['AUTO_APPROVE_STORES'] === 'true';
+      (process.env['NODE_ENV'] === 'development' || process.env['NODE_ENV'] === 'test') &&
+      process.env['AUTO_APPROVE_STORES'] === 'true';
     const initialStatus = autoApproveFlag || devAutoApprove ? 'LIVE' : 'PENDING_VERIFICATION';
 
     const deliveryPincodes =
@@ -273,44 +269,7 @@ export class StoresService {
         },
       });
 
-      const summary: TodayStoreSummary = {
-        dateIst,
-        totalOrders: todayOrders.length,
-        pendingOrders: 0,
-        acceptedOrders: 0,
-        deliveredOrders: 0,
-        rejectedOrCancelledOrders: 0,
-        grossSalesPaise: 0,
-        pendingPaymentsCount: 0,
-      };
-
-      for (const order of todayOrders) {
-        if (order.status === 'PLACED') {
-          summary.pendingOrders += 1;
-          summary.grossSalesPaise += order.totalPaise;
-          if (order.paymentStatus === 'PENDING') {
-            summary.pendingPaymentsCount += 1;
-          }
-        } else if (
-          order.status === 'ACCEPTED' ||
-          order.status === 'READY' ||
-          order.status === 'OUT_FOR_DELIVERY'
-        ) {
-          summary.acceptedOrders += 1;
-          summary.grossSalesPaise += order.totalPaise;
-          if (order.paymentStatus === 'PENDING') {
-            summary.pendingPaymentsCount += 1;
-          }
-        } else if (order.status === 'DELIVERED') {
-          summary.deliveredOrders += 1;
-          summary.grossSalesPaise += order.totalPaise;
-          if (order.paymentStatus === 'PENDING') {
-            summary.pendingPaymentsCount += 1;
-          }
-        } else {
-          summary.rejectedOrCancelledOrders += 1;
-        }
-      }
+      const summary = computeTodayStoreSummary(dateIst, todayOrders);
 
       return { store: foundStore, todaySummary: summary };
     });

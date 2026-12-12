@@ -16,6 +16,7 @@ import {
 } from '@paramkirana/shared';
 import { z } from 'zod';
 import { OtpSecurityService } from '../common/auth/otp.service';
+import { isDevToolsEnabled } from '../common/env-security';
 import { PrismaService } from '../common/prisma.service';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { DOMAIN_EVENTS } from '../events/domain-events';
@@ -33,7 +34,7 @@ const SimulateOwnerActionSchema = z.object({
 });
 
 /**
- * Mounted ONLY when NODE_ENV !== 'production'.
+ * Mounted ONLY when NODE_ENV is 'development' or 'test' AND ENABLE_DEV_TOOLS === 'true'.
  * Allows Dev A and Dev B to test end-to-end flows independently without running each other's apps.
  */
 @Controller('api/v1/dev')
@@ -44,8 +45,15 @@ export class DevSimulatorController {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
+  private assertDevToolsEnabled(): void {
+    if (!isDevToolsEnabled()) {
+      throw new NotFoundException();
+    }
+  }
+
   @Get('last-otp')
   getLastOtp(@Query('phone') rawPhone: string) {
+    this.assertDevToolsEnabled();
     const parsed = IndianPhoneSchema.safeParse(rawPhone);
     if (!parsed.success) {
       throw new BadRequestException('Provide a valid Indian phone number');
@@ -62,6 +70,7 @@ export class DevSimulatorController {
     @Body(new ZodValidationPipe(SimulateCustomerOrderSchema))
     body: ReturnType<typeof SimulateCustomerOrderSchema.parse>,
   ) {
+    this.assertDevToolsEnabled();
     const result = await this.prisma.withSystem(async (tx) => {
       const store = await tx.store.findUnique({ where: { slug: body.storeSlug } });
       if (!store) throw new NotFoundException(`Store '${body.storeSlug}' not found`);
@@ -131,6 +140,7 @@ export class DevSimulatorController {
     @Body(new ZodValidationPipe(SimulateOwnerActionSchema))
     body: ReturnType<typeof SimulateOwnerActionSchema.parse>,
   ) {
+    this.assertDevToolsEnabled();
     const updated = await this.prisma.withSystem(async (tx) => {
       const order = await tx.order.findUnique({ where: { id: body.orderId } });
       if (!order) throw new NotFoundException('Order not found');

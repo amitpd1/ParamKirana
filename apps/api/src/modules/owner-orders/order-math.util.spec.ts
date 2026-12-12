@@ -80,7 +80,7 @@ describe('B-03 order-math & delivery-token utilities', () => {
   it('creates and verifies HMAC-signed 24h delivery helper tokens and rejects tampering', () => {
     const orderId = randomUUID();
     const now = new Date('2026-12-10T10:00:00.000Z');
-    const secret = 'test-delivery-secret';
+    const secret = 'test-delivery-secret-at-least-32-chars-01';
 
     const link = createSignedDeliveryToken(orderId, now, secret);
     expect(link.path).toBe(`/d/${link.token}`);
@@ -103,9 +103,14 @@ describe('B-03 order-math & delivery-token utilities', () => {
         secret,
       ),
     ).toBe(false);
-    expect(verifySignedDeliveryToken(link.token, orderId, link.expiresAt, 'other-secret')).toBe(
-      false,
-    );
+    expect(
+      verifySignedDeliveryToken(
+        link.token,
+        orderId,
+        link.expiresAt,
+        'other-delivery-secret-at-least-32-chars-02',
+      ),
+    ).toBe(false);
     expect(isUuid(orderId)).toBe(true);
     expect(isUuid('not-a-uuid')).toBe(false);
   });

@@ -383,7 +383,8 @@ describe.skipIf(!hasDb)('B-01 Live PostgreSQL Integration & Cross-Store RLS Isol
     const overviewB = await storesService.getOwnerStore(tokenPayloadB);
     expect(overviewB.store.id).toBe(createdB.store.id);
     expect(overviewB.todaySummary.totalOrders).toBe(1);
-    expect(overviewB.todaySummary.grossSalesPaise).toBe(50000);
+    expect(overviewB.todaySummary.pendingOrders).toBe(1);
+    expect(overviewB.todaySummary.grossSalesPaise).toBe(0);
 
     // 4. Owner A updates Store A -> succeeds and writes AuditLog inside RLS context
     const updatedA = await storesService.updateOwnerStore(
