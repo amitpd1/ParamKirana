@@ -29,6 +29,10 @@ import type { z } from 'zod';
 import { FCM_PROVIDER, type FcmProvider } from '../../adapters/interfaces';
 import { type AccessTokenPayload } from '../../common/auth/jwt.service';
 import { appLogger } from '../../common/logger';
+import {
+  type DailyOrderSummary,
+  computeDailyOrderSummary,
+} from '../../common/order-summary.util';
 import { PrismaService } from '../../common/prisma.service';
 import {
   DOMAIN_EVENTS,
@@ -58,26 +62,10 @@ export type MarkPaymentReceivedInput = z.infer<typeof MarkPaymentReceivedSchema>
 export type OwnerDailySummaryQuery = z.infer<typeof OwnerDailySummaryQuerySchema>;
 export type DeliveryHelperDeliverInput = z.infer<typeof DeliveryHelperDeliverSchema>;
 
+export type { DailyOrderSummary };
+
 export interface SanitizedOrder extends Omit<Order, 'deliveryHelperTokenHash'> {
   hasActiveDeliveryLink: boolean;
-}
-
-export interface DailyOrderSummary {
-  dateIst: string;
-  totalOrders: number;
-  placedOrders: number;
-  acceptedOrders: number;
-  readyOrders: number;
-  outForDeliveryOrders: number;
-  deliveredOrders: number;
-  rejectedOrders: number;
-  declinedTimeoutOrders: number;
-  cancelledOrders: number;
-  grossSalesPaise: number;
-  deliveredSalesPaise: number;
-  confirmedPaymentsPaise: number;
-  pendingPaymentsCount: number;
-  pendingPaymentsPaise: number;
 }
 
 export interface DeliveryHelperOrderView {
@@ -538,6 +526,9 @@ export class OwnerOrdersService {
     }
 
     const result = await this.prisma.withStore(storeId, async (tx) => {
+      // Serialize concurrent item edits on the same order so totals always reflect latest items
+      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId}::uuid AND store_id = ${storeId}::uuid FOR UPDATE`;
+
       const order = await tx.order.findFirst({
         where: { id: orderId, storeId },
         include: {
@@ -774,6 +765,13 @@ export class OwnerOrdersService {
   }> {
     const storeId = this.requireStoreId(user);
     this.assertValidOrderId(orderId);
+    const targetStatus: string = input.toStatus;
+    if (targetStatus === 'ACCEPTED' || targetStatus === 'REJECTED') {
+      throw new BadRequestException({
+        code: 'USE_DEDICATED_ENDPOINT',
+        message: 'Use the dedicated /accept or /reject endpoint for ACCEPTED and REJECTED transitions',
+      });
+    }
     const actorRole = this.resolveActorRole(user);
     const now = new Date();
 
@@ -809,17 +807,11 @@ export class OwnerOrdersService {
         status: input.toStatus,
       };
 
-      if (input.toStatus === 'ACCEPTED') {
-        updateData.acceptedAt = now;
-      } else if (input.toStatus === 'OUT_FOR_DELIVERY') {
+      if (input.toStatus === 'OUT_FOR_DELIVERY') {
         signedLink = createSignedDeliveryToken(existing.id, now);
         updateData.deliveryHelperTokenHash = signedLink.tokenHash;
         updateData.deliveryLinkExpiresAt = signedLink.expiresAt;
-      } else if (
-        input.toStatus === 'DELIVERED' ||
-        input.toStatus === 'CANCELLED' ||
-        input.toStatus === 'REJECTED'
-      ) {
+      } else if (input.toStatus === 'DELIVERED' || input.toStatus === 'CANCELLED') {
         updateData.completedAt = now;
         updateData.deliveryHelperTokenHash = null;
         updateData.deliveryLinkExpiresAt = null;
@@ -878,13 +870,7 @@ export class OwnerOrdersService {
     });
 
     if (result.previousStatus === 'PLACED') {
-      const cancelReason =
-        input.toStatus === 'ACCEPTED'
-          ? 'ACCEPTED'
-          : input.toStatus === 'REJECTED'
-            ? 'REJECTED'
-            : 'CANCELLED';
-      await this.cancelEscalationAndAlarm(storeId, result.saved.id, cancelReason);
+      await this.cancelEscalationAndAlarm(storeId, result.saved.id, 'CANCELLED');
     }
 
     const statusEvent: OrderStatusChangedEvent = {
@@ -1058,72 +1044,7 @@ export class OwnerOrdersService {
         },
       });
 
-      const summary: DailyOrderSummary = {
-        dateIst: range.dateIst,
-        totalOrders: orders.length,
-        placedOrders: 0,
-        acceptedOrders: 0,
-        readyOrders: 0,
-        outForDeliveryOrders: 0,
-        deliveredOrders: 0,
-        rejectedOrders: 0,
-        declinedTimeoutOrders: 0,
-        cancelledOrders: 0,
-        grossSalesPaise: 0,
-        deliveredSalesPaise: 0,
-        confirmedPaymentsPaise: 0,
-        pendingPaymentsCount: 0,
-        pendingPaymentsPaise: 0,
-      };
-
-      for (const order of orders) {
-        switch (order.status) {
-          case 'PLACED':
-            summary.placedOrders += 1;
-            break;
-          case 'ACCEPTED':
-            summary.acceptedOrders += 1;
-            break;
-          case 'READY':
-            summary.readyOrders += 1;
-            break;
-          case 'OUT_FOR_DELIVERY':
-            summary.outForDeliveryOrders += 1;
-            break;
-          case 'DELIVERED':
-            summary.deliveredOrders += 1;
-            summary.deliveredSalesPaise += order.totalPaise;
-            break;
-          case 'REJECTED':
-            summary.rejectedOrders += 1;
-            break;
-          case 'DECLINED_TIMEOUT':
-            summary.declinedTimeoutOrders += 1;
-            break;
-          case 'CANCELLED':
-            summary.cancelledOrders += 1;
-            break;
-        }
-
-        const isActiveOrCompleted =
-          order.status === 'PLACED' ||
-          order.status === 'ACCEPTED' ||
-          order.status === 'READY' ||
-          order.status === 'OUT_FOR_DELIVERY' ||
-          order.status === 'DELIVERED';
-
-        if (isActiveOrCompleted) {
-          summary.grossSalesPaise += order.totalPaise;
-          if (order.paymentStatus === 'RECEIVED') {
-            summary.confirmedPaymentsPaise += order.totalPaise;
-          } else {
-            summary.pendingPaymentsCount += 1;
-            summary.pendingPaymentsPaise += order.totalPaise;
-          }
-        }
-      }
-
-      return summary;
+      return computeDailyOrderSummary(range.dateIst, orders);
     });
   }
 

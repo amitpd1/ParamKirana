@@ -16,7 +16,7 @@ import {
   RejectOrderSchema,
   TransitionOrderStatusSchema,
 } from '@paramkirana/shared';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type FcmProvider } from '../../adapters/interfaces';
 import { type AccessTokenPayload } from '../../common/auth/jwt.service';
 import { PrismaService } from '../../common/prisma.service';
@@ -36,6 +36,20 @@ function createMockFcmProvider(): FcmProvider & {
 }
 
 describe('B-03 OwnerOrdersService (unit)', () => {
+  const previousDeliverySecret = process.env['DELIVERY_LINK_SECRET'];
+
+  beforeAll(() => {
+    process.env['DELIVERY_LINK_SECRET'] = 'unit-test-delivery-link-secret-at-least-32-chars';
+  });
+
+  afterAll(() => {
+    if (previousDeliverySecret === undefined) {
+      delete process.env['DELIVERY_LINK_SECRET'];
+    } else {
+      process.env['DELIVERY_LINK_SECRET'] = previousDeliverySecret;
+    }
+  });
+
   const storeId = randomUUID();
   const ownerUserId = randomUUID();
   const ownerUser: AccessTokenPayload = {
@@ -268,10 +282,19 @@ describe('B-03 OwnerOrdersService (unit)', () => {
 
     const orderItemUpdate = vi.fn().mockResolvedValue({});
     const orderEventCreate = vi.fn().mockResolvedValue({ id: randomUUID() });
+    const callOrder: string[] = [];
+    const queryRaw = vi.fn().mockImplementation(async () => {
+      callOrder.push('lock');
+      return [{ id: orderId }];
+    });
 
     const mockTx = {
+      $queryRaw: queryRaw,
       order: {
-        findFirst: vi.fn().mockImplementation(async () => orderState),
+        findFirst: vi.fn().mockImplementation(async () => {
+          callOrder.push('findFirst');
+          return orderState;
+        }),
         updateMany: vi.fn().mockImplementation(async ({ data }) => {
           orderState = { ...orderState, ...data };
           return { count: 1 };
@@ -302,6 +325,8 @@ describe('B-03 OwnerOrdersService (unit)', () => {
       }),
     );
 
+    expect(callOrder[0]).toBe('lock');
+    expect(queryRaw).toHaveBeenCalledTimes(1);
     expect(res.order.subtotalPaise).toBe(16_000);
     expect(res.order.deliveryFeePaise).toBe(2_500);
     expect(res.order.totalPaise).toBe(18_500);
@@ -564,7 +589,7 @@ describe('B-03 OwnerOrdersService (unit)', () => {
     expect(second.alreadyConfirmed).toBe(true);
     expect(paymentRecordCreate).toHaveBeenCalledTimes(1);
 
-    // Daily summary aggregates properly (excludes rejected/timed-out from gross sales)
+    // Daily summary aggregates properly (excludes unaccepted PLACED, rejected, and timed-out from sales/pending payments)
     const summary = await service.getDailySummary(
       ownerUser,
       OwnerDailySummaryQuerySchema.parse({ date: '2026-12-10' }),
@@ -580,11 +605,11 @@ describe('B-03 OwnerOrdersService (unit)', () => {
       rejectedOrders: 1,
       declinedTimeoutOrders: 1,
       cancelledOrders: 0,
-      grossSalesPaise: 49_000,
+      grossSalesPaise: 39_000,
       deliveredSalesPaise: 24_000,
       confirmedPaymentsPaise: 24_000,
-      pendingPaymentsCount: 2,
-      pendingPaymentsPaise: 25_000,
+      pendingPaymentsCount: 1,
+      pendingPaymentsPaise: 15_000,
     });
   });
 });

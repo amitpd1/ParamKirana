@@ -317,7 +317,12 @@ export const EditOrderItemsSchema = z.object({
 });
 
 export const TransitionOrderStatusSchema = z.object({
-  toStatus: OrderStatusSchema,
+  toStatus: z.enum(['READY', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'], {
+    errorMap: () => ({
+      message:
+        'Use /accept or /reject for ACCEPTED/REJECTED transitions; /status supports READY, OUT_FOR_DELIVERY, DELIVERED, or CANCELLED',
+    }),
+  }),
   reason: z.string().trim().max(200).optional(),
 });
 
