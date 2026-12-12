@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { resolveDeliveryLinkSecret } from '../../common/env-security';
 
 export const DELIVERY_LINK_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -10,12 +11,7 @@ export interface SignedDeliveryLink {
 }
 
 function resolveSigningSecret(explicitSecret?: string): string {
-  return (
-    explicitSecret ??
-    process.env['DELIVERY_LINK_SECRET'] ??
-    process.env['JWT_SECRET'] ??
-    'dev-only-paramkirana-delivery-link-secret'
-  );
+  return resolveDeliveryLinkSecret(explicitSecret);
 }
 
 function signPayload(orderId: string, nonce: string, expiresAtMs: number, secret: string): string {

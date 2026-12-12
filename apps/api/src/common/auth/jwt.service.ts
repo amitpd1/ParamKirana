@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { SignJWT, jwtVerify } from 'jose';
 import type { UserRole } from '@paramkirana/shared';
+import { resolveJwtSecret } from '../env-security';
 
 export interface AccessTokenPayload {
   sub: string;
@@ -15,10 +16,7 @@ export class JwtTokenService {
   private readonly accessTtlSeconds: number;
 
   constructor(secret?: string, accessTtlSeconds?: number) {
-    const rawSecret =
-      secret ??
-      process.env['JWT_SECRET'] ??
-      'dev-only-change-me-to-at-least-32-random-bytes-12345';
+    const rawSecret = resolveJwtSecret(secret);
     this.secretKey = new TextEncoder().encode(rawSecret);
     this.accessTtlSeconds =
       accessTtlSeconds ?? Number(process.env['JWT_ACCESS_TTL_SECONDS'] ?? 900);

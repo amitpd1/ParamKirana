@@ -3,6 +3,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { AdaptersModule } from './adapters/adapters.module';
 import { AuthController } from './common/auth/auth.controller';
 import { CoreModule } from './common/core.module';
+import { isDevToolsEnabled } from './common/env-security';
 import { DevSimulatorController } from './dev-tools/dev-simulator.controller';
 import { RealtimeGateway } from './events/realtime.gateway';
 import { HealthController } from './health/health.controller';
@@ -11,7 +12,7 @@ import { OwnerCatalogModule } from './modules/owner-catalog/owner-catalog.module
 import { OwnerOrdersModule } from './modules/owner-orders/owner-orders.module';
 import { StoresModule } from './modules/stores/stores.module';
 
-const isProduction = process.env['NODE_ENV'] === 'production';
+const devToolsEnabled = isDevToolsEnabled();
 
 @Module({
   imports: [
@@ -26,7 +27,7 @@ const isProduction = process.env['NODE_ENV'] === 'production';
   controllers: [
     HealthController,
     AuthController,
-    ...(isProduction ? [] : [DevSimulatorController]),
+    ...(devToolsEnabled ? [DevSimulatorController] : []),
   ],
   providers: [RealtimeGateway],
 })
