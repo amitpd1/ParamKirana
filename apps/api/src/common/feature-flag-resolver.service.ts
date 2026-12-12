@@ -73,12 +73,12 @@ export class FeatureFlagResolverService {
     return resolved;
   }
 
-  async resolveBooleanFlag(
+  async resolveFlagValue(
     key: string,
     storeId?: string,
     city?: string,
-    fallback = false,
-  ): Promise<boolean> {
+    fallback?: unknown,
+  ): Promise<unknown> {
     const flag = await this.prisma.withSystem((tx) =>
       tx.featureFlag.findUnique({
         where: { key },
@@ -92,7 +92,16 @@ export class FeatureFlagResolverService {
       return fallback;
     }
 
-    const value = resolveEffectiveFlagValue(flag, storeId, city);
+    return resolveEffectiveFlagValue(flag, storeId, city);
+  }
+
+  async resolveBooleanFlag(
+    key: string,
+    storeId?: string,
+    city?: string,
+    fallback = false,
+  ): Promise<boolean> {
+    const value = await this.resolveFlagValue(key, storeId, city, fallback);
     return value === true;
   }
 }
