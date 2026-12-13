@@ -1,13 +1,12 @@
+import { createHash } from 'node:crypto';
 import { UnprocessableEntityException } from '@nestjs/common';
 import {
   AGENT_POLICY_BOUNDS,
+  type AgentExecuteRequest,
   DEFAULT_STORE_HOURS,
   type StoreHours,
   StoreHoursSchema,
 } from '@paramkirana/shared';
-
-export const LOOSE_MIN_WEIGHT_GRAMS = 100;
-export const LOOSE_MAX_WEIGHT_GRAMS = 10_000;
 
 const DAY_KEYS: readonly (keyof StoreHours)[] = [
   'sun',
@@ -18,6 +17,33 @@ const DAY_KEYS: readonly (keyof StoreHours)[] = [
   'fri',
   'sat',
 ] as const;
+
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`);
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * Stable SHA-256 of what the owner actually confirmed (tool, arguments, high-risk
+ * override). Used to reject an agentActionId that is reused for a different request.
+ */
+export function computeRequestFingerprint(req: AgentExecuteRequest): string {
+  const material = canonicalJson({
+    toolName: req.toolName,
+    arguments: req.arguments,
+    highRiskOverride: req.highRiskOverride,
+  });
+  return createHash('sha256').update(material).digest('hex');
+}
 
 export function calculatePriceDeltaPercent(
   currentPricePaise: number,
@@ -98,26 +124,6 @@ export function computeAdjustedPricePaise(
   return Math.round(currentPricePaise + delta);
 }
 
-export function normalizeLooseWeightSteps(weightStepsGrams: number[]): number[] {
-  const unique = Array.from(new Set(weightStepsGrams)).sort((a, b) => a - b);
-  for (const step of unique) {
-    if (
-      !Number.isInteger(step) ||
-      step < LOOSE_MIN_WEIGHT_GRAMS ||
-      step > LOOSE_MAX_WEIGHT_GRAMS
-    ) {
-      throw new UnprocessableEntityException({
-        code: 'INVALID_WEIGHT_STEPS',
-        step,
-        minGrams: LOOSE_MIN_WEIGHT_GRAMS,
-        maxGrams: LOOSE_MAX_WEIGHT_GRAMS,
-        message: `Loose weight step ${step}g must be between ${LOOSE_MIN_WEIGHT_GRAMS}g and ${LOOSE_MAX_WEIGHT_GRAMS}g.`,
-      });
-    }
-  }
-  return unique;
-}
-
 export function applyStoreHoursUpdate(
   existingHoursJson: unknown,
   update: {
@@ -127,15 +133,6 @@ export function applyStoreHoursUpdate(
     isClosed: boolean;
   },
 ): { before: StoreHours; after: StoreHours } {
-  if (!update.isClosed && update.openTime >= update.closeTime) {
-    throw new UnprocessableEntityException({
-      code: 'INVALID_STORE_HOURS',
-      openTime: update.openTime,
-      closeTime: update.closeTime,
-      message: 'openTime must be earlier than closeTime when the store is open.',
-    });
-  }
-
   const parsedExisting = StoreHoursSchema.safeParse(existingHoursJson);
   const before: StoreHours = parsedExisting.success
     ? parsedExisting.data

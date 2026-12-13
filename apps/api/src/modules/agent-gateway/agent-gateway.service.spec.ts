@@ -4,6 +4,7 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   HttpException,
   HttpStatus,
@@ -13,14 +14,19 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { NestFactory, Reflector } from '@nestjs/core';
+import { Prisma } from '@paramkirana/db';
 import { AGENT_POLICY_BOUNDS, DEFAULT_STORE_HOURS } from '@paramkirana/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type StorageProvider } from '../../adapters/interfaces';
 import { JwtAuthGuard } from '../../common/auth/auth.guard';
 import { type AccessTokenPayload, JwtTokenService } from '../../common/auth/jwt.service';
 import { FeatureFlagResolverService } from '../../common/feature-flag-resolver.service';
 import { PrismaService } from '../../common/prisma.service';
+import { OwnerCatalogService } from '../owner-catalog/owner-catalog.service';
+import { StoresService } from '../stores/stores.service';
 import { AgentGatewayController } from './agent-gateway.controller';
-import { AgentGatewayService } from './agent-gateway.service';
+import { AgentGatewayService, isAgentActionIdUniqueViolation } from './agent-gateway.service';
+import { computeRequestFingerprint } from './agent-policy.util';
 import { ValkeyAgentRateLimiter } from './agent-rate-limiter';
 
 interface StoreProductState {
@@ -51,8 +57,31 @@ interface AuditLogRecord {
   afterJson: unknown;
 }
 
+function uniqueViolation(target: string[]): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+    code: 'P2002',
+    clientVersion: 'test',
+    meta: { target },
+  });
+}
+
+function buildAgentGatewayService(
+  prisma: PrismaService,
+  featureFlags: FeatureFlagResolverService,
+  rateLimiter: ValkeyAgentRateLimiter,
+): AgentGatewayService {
+  return new AgentGatewayService(
+    prisma,
+    featureFlags,
+    rateLimiter,
+    new OwnerCatalogService(prisma),
+    new StoresService(prisma, {} as JwtTokenService, featureFlags, {} as StorageProvider),
+  );
+}
+
 function createGatewayHarness(options?: {
   aiFlagEnabled?: boolean;
+  simulateCatalogInsertRace?: boolean;
   products?: StoreProductState[];
   masterProducts?: Array<{
     id: string;
@@ -264,6 +293,9 @@ function createGatewayHarness(options?: {
           },
         ),
       create: vi.fn().mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+        if (options?.simulateCatalogInsertRace) {
+          throw uniqueViolation(['store_id', 'master_product_id']);
+        }
         const id = randomUUID();
         const created: StoreProductState = {
           id,
@@ -295,6 +327,10 @@ function createGatewayHarness(options?: {
           return found;
         }),
       create: vi.fn().mockImplementation(async ({ data }: { data: Omit<AuditLogRecord, 'id'> }) => {
+        // agent_action_id is globally unique in Postgres, regardless of RLS visibility.
+        if (data.agentActionId && auditLogsByActionId.has(data.agentActionId)) {
+          throw uniqueViolation(['agent_action_id']);
+        }
         const record: AuditLogRecord = {
           id: randomUUID(),
           ...data,
@@ -316,11 +352,29 @@ function createGatewayHarness(options?: {
   } as unknown as FeatureFlagResolverService;
 
   const rateLimiter = new ValkeyAgentRateLimiter();
-  const service = new AgentGatewayService(prisma, featureFlags, rateLimiter);
+  const service = buildAgentGatewayService(prisma, featureFlags, rateLimiter);
+
+  const seedAuditForOtherStore = (agentActionId: string) => {
+    const record: AuditLogRecord = {
+      id: randomUUID(),
+      storeId: storeBId,
+      actorUserId: ownerBId,
+      actorType: 'OWNER_AGENT_ASSISTED',
+      action: 'AGENT_TOGGLE_STORE_OPEN_STATUS',
+      toolName: 'toggle_store_open_status',
+      agentActionId,
+      entityType: 'Store',
+      entityId: storeBId,
+      beforeJson: { isOpenNow: true },
+      afterJson: { isOpenNow: false },
+    };
+    auditLogsByActionId.set(agentActionId, record);
+  };
 
   return {
     service,
     ownerA,
+    ownerAId,
     storeAId,
     storeBId,
     categoryId,
@@ -330,6 +384,7 @@ function createGatewayHarness(options?: {
     stores,
     products,
     auditLogs,
+    seedAuditForOtherStore,
     getUpdateCallCount: () => updateCallCount,
   };
 }
@@ -419,6 +474,164 @@ describe('B-05 AgentGatewayService security & policy engine', () => {
     expect(second.result).toEqual(first.result);
     expect(h.getUpdateCallCount()).toBe(1);
     expect(h.auditLogs).toHaveLength(1);
+  });
+
+  it('rejects a reused agentActionId with different arguments or tool (409 AGENT_ACTION_ID_REUSED)', async () => {
+    const h = createGatewayHarness({ aiFlagEnabled: true });
+    const actionId = randomUUID();
+
+    await h.service.executeTool(h.ownerA, {
+      agentActionId: actionId,
+      confirmedByOwner: true,
+      toolName: 'update_item_price',
+      arguments: { storeProductId: h.itemAId, newPricePaise: 2_800 },
+    });
+
+    const differentArgs = h.service.executeTool(h.ownerA, {
+      agentActionId: actionId,
+      confirmedByOwner: true,
+      toolName: 'update_item_price',
+      arguments: { storeProductId: h.itemAId, newPricePaise: 2_600 },
+    });
+    await expect(differentArgs).rejects.toBeInstanceOf(ConflictException);
+    await expect(differentArgs).rejects.toMatchObject({
+      response: { code: 'AGENT_ACTION_ID_REUSED' },
+    });
+
+    const differentTool = h.service.executeTool(h.ownerA, {
+      agentActionId: actionId,
+      confirmedByOwner: true,
+      toolName: 'toggle_store_open_status',
+      arguments: { isOpenNow: false },
+    });
+    await expect(differentTool).rejects.toMatchObject({
+      response: { code: 'AGENT_ACTION_ID_REUSED' },
+    });
+
+    expect(h.products.get(h.itemAId)?.pricePaise).toBe(2_800);
+    expect(h.stores.get(h.storeAId)?.isOpenNow).toBe(true);
+    expect(h.auditLogs).toHaveLength(1);
+  });
+
+  it('rejects an agentActionId already used by another store with 409 (hidden by RLS)', async () => {
+    const h = createGatewayHarness({ aiFlagEnabled: true });
+    const actionId = randomUUID();
+    h.seedAuditForOtherStore(actionId);
+
+    await expect(
+      h.service.executeTool(h.ownerA, {
+        agentActionId: actionId,
+        confirmedByOwner: true,
+        toolName: 'toggle_store_open_status',
+        arguments: { isOpenNow: false },
+      }),
+    ).rejects.toMatchObject({ response: { code: 'AGENT_ACTION_ID_REUSED' } });
+  });
+
+  it('maps a concurrent duplicate catalog insert to 409 ITEM_ALREADY_IN_CATALOG, not an action-id conflict', async () => {
+    const masterId = randomUUID();
+    const categoryId = randomUUID();
+    const h = createGatewayHarness({
+      aiFlagEnabled: true,
+      simulateCatalogInsertRace: true,
+      masterProducts: [
+        {
+          id: masterId,
+          nameEn: 'Aashirvaad Atta 5 kg',
+          categoryId,
+          mrpPaise: 30_000,
+          unitType: 'PACKED',
+          status: 'ACTIVE',
+          isRestricted: false,
+          synonyms: ['atta'],
+          category: { id: categoryId, slug: 'staples', isRestricted: false },
+        },
+      ],
+    });
+
+    const attempt = h.service.executeTool(h.ownerA, {
+      agentActionId: randomUUID(),
+      confirmedByOwner: true,
+      toolName: 'add_item_from_master',
+      arguments: { masterProductId: masterId, pricePaise: 28_000 },
+    });
+    await expect(attempt).rejects.toBeInstanceOf(ConflictException);
+    await expect(attempt).rejects.toMatchObject({
+      response: { code: 'ITEM_ALREADY_IN_CATALOG' },
+    });
+    expect(h.auditLogs).toHaveLength(0);
+  });
+
+  it('refuses non-owner roles (ADMIN) at the service layer with 403 OWNER_ROLE_REQUIRED', async () => {
+    const h = createGatewayHarness({ aiFlagEnabled: true });
+    const admin: AccessTokenPayload = {
+      sub: randomUUID(),
+      role: 'ADMIN',
+      deviceId: 'admin-console',
+      storeId: h.storeAId,
+    };
+
+    await expect(h.service.getAgentConfig(admin)).rejects.toMatchObject({
+      response: { code: 'OWNER_ROLE_REQUIRED' },
+    });
+    await expect(
+      h.service.executeTool(admin, {
+        agentActionId: randomUUID(),
+        confirmedByOwner: true,
+        toolName: 'toggle_store_open_status',
+        arguments: { isOpenNow: false },
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(h.stores.get(h.storeAId)?.isOpenNow).toBe(true);
+  });
+
+  it('rejects weight steps outside the shared 100..10000 g agent bound', async () => {
+    const h = createGatewayHarness({ aiFlagEnabled: true });
+
+    await expect(
+      h.service.executeTool(h.ownerA, {
+        agentActionId: randomUUID(),
+        confirmedByOwner: true,
+        toolName: 'update_loose_item_price',
+        arguments: {
+          storeProductId: h.looseItemAId,
+          pricePerBaseUnitPaise: 15_000,
+          weightStepsGrams: [50, 500],
+        },
+      }),
+    ).rejects.toMatchObject({ response: { code: 'VALIDATION_ERROR' } });
+    expect(h.products.get(h.looseItemAId)?.weightStepsGrams).toEqual([250, 500, 1000]);
+  });
+
+  it('identifies only agent_action_id unique violations and fingerprints requests stably', () => {
+    expect(isAgentActionIdUniqueViolation(uniqueViolation(['agent_action_id']))).toBe(true);
+    expect(
+      isAgentActionIdUniqueViolation(uniqueViolation(['store_id', 'master_product_id'])),
+    ).toBe(false);
+    expect(isAgentActionIdUniqueViolation(new Error('boom'))).toBe(false);
+
+    const storeProductId = randomUUID();
+    const base = {
+      agentActionId: randomUUID(),
+      confirmedByOwner: true as const,
+      highRiskOverride: false,
+      toolName: 'update_item_price' as const,
+    };
+    const a = computeRequestFingerprint({
+      ...base,
+      arguments: { storeProductId, newPricePaise: 2_800 },
+    });
+    const b = computeRequestFingerprint({
+      ...base,
+      agentActionId: randomUUID(),
+      arguments: { newPricePaise: 2_800, storeProductId },
+    });
+    const c = computeRequestFingerprint({
+      ...base,
+      arguments: { storeProductId, newPricePaise: 2_801 },
+    });
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
   });
 
   it('rejects price > MRP with 422 PRICE_EXCEEDS_MRP and price <= 0 with 422 INVALID_PRICE', async () => {
@@ -822,6 +1035,25 @@ describe('B-05 AgentGatewayController HTTP auth, roles, and kill switch', () => 
     });
     expect(staffRes.status).toBe(403);
 
+    const adminToken = await jwtService.signAccessToken({
+      sub: randomUUID(),
+      role: 'ADMIN',
+      deviceId: 'admin-console',
+      storeId: harness.storeAId,
+    });
+    const adminRes = await sendHttp({
+      method: 'POST',
+      path: '/api/v1/owner/agent/execute',
+      token: adminToken,
+      body: {
+        agentActionId: randomUUID(),
+        confirmedByOwner: true,
+        toolName: 'toggle_store_open_status',
+        arguments: { isOpenNow: false },
+      },
+    });
+    expect(adminRes.status).toBe(403);
+
     const ownerToken = await jwtService.signAccessToken(harness.ownerA);
     const configRes = await sendHttp({
       path: '/api/v1/owner/agent/config',
@@ -853,7 +1085,7 @@ describe.skipIf(!hasDb)('B-05 AgentGatewayService (live Postgres & RLS isolation
   const prisma = new PrismaService();
   const featureFlags = new FeatureFlagResolverService(prisma);
   const rateLimiter = new ValkeyAgentRateLimiter();
-  const service = new AgentGatewayService(prisma, featureFlags, rateLimiter);
+  const service = buildAgentGatewayService(prisma, featureFlags, rateLimiter);
 
   const suffix = randomUUID().slice(0, 8);
   const createdUserIds: string[] = [];
@@ -959,8 +1191,17 @@ describe.skipIf(!hasDb)('B-05 AgentGatewayService (live Postgres & RLS isolation
         },
       });
       createdOverrideIds.push(override.id);
+      const overrideB = await tx.featureFlagOverride.create({
+        data: {
+          flagId: flag.id,
+          scopeType: 'STORE',
+          scopeId: storeB.id,
+          value: true,
+        },
+      });
+      createdOverrideIds.push(overrideB.id);
 
-      return { ownerA, storeA, storeB, itemB };
+      return { ownerA, ownerB, storeA, storeB, itemB };
     });
 
     const userA: AccessTokenPayload = {
@@ -983,5 +1224,34 @@ describe.skipIf(!hasDb)('B-05 AgentGatewayService (live Postgres & RLS isolation
       tx.storeProduct.findUnique({ where: { id: setup.itemB.id } }),
     );
     expect(unchanged?.pricePaise).toBe(12_000);
+
+    // agentActionId already used by Store B: Store A's attempt must fail and roll back.
+    const sharedActionId = randomUUID();
+    const userB: AccessTokenPayload = {
+      sub: setup.ownerB.id,
+      role: 'OWNER',
+      deviceId: 'android-rls-b',
+      storeId: setup.storeB.id,
+    };
+    await service.executeTool(userB, {
+      agentActionId: sharedActionId,
+      confirmedByOwner: true,
+      toolName: 'toggle_store_open_status',
+      arguments: { isOpenNow: false },
+    });
+
+    await expect(
+      service.executeTool(userA, {
+        agentActionId: sharedActionId,
+        confirmedByOwner: true,
+        toolName: 'toggle_store_open_status',
+        arguments: { isOpenNow: false },
+      }),
+    ).rejects.toMatchObject({ response: { code: 'AGENT_ACTION_ID_REUSED' } });
+
+    const storeAAfter = await prisma.withStore(setup.storeA.id, (tx) =>
+      tx.store.findUnique({ where: { id: setup.storeA.id }, select: { isOpenNow: true } }),
+    );
+    expect(storeAAfter?.isOpenNow).toBe(true);
   });
 });

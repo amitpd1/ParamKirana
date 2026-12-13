@@ -9,7 +9,7 @@ import {
 
 @Controller('api/v1/owner/agent')
 @UseGuards(JwtAuthGuard)
-@Roles('OWNER', 'ADMIN')
+@Roles('OWNER')
 export class AgentGatewayController {
   constructor(private readonly agentGatewayService: AgentGatewayService) {}
 

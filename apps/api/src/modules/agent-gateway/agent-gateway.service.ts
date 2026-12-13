@@ -14,20 +14,19 @@ import {
   AgentExecuteRequestSchema,
   MUTATING_AGENT_TOOLS,
   READ_ONLY_AGENT_TOOLS,
-  RestrictedItemError,
-  assertNotRestrictedItem,
   isForbiddenAgentTool,
 } from '@paramkirana/shared';
 import { type AccessTokenPayload } from '../../common/auth/jwt.service';
 import { FeatureFlagResolverService } from '../../common/feature-flag-resolver.service';
 import { appLogger } from '../../common/logger';
 import { PrismaService } from '../../common/prisma.service';
-import { resolveWeightStepsForUnitType } from '../owner-catalog/catalog-pricing.util';
+import { OwnerCatalogService } from '../owner-catalog/owner-catalog.service';
+import { StoresService } from '../stores/stores.service';
 import {
   applyStoreHoursUpdate,
   assertPriceWithinPolicy,
   computeAdjustedPricePaise,
-  normalizeLooseWeightSteps,
+  computeRequestFingerprint,
 } from './agent-policy.util';
 import { AGENT_RATE_LIMITER, type AgentRateLimiter } from './agent-rate-limiter';
 
@@ -54,29 +53,61 @@ interface RawExecuteEnvelope {
   arguments?: unknown;
 }
 
+type ToolRequest<T extends AgentExecuteRequest['toolName']> = Extract<
+  AgentExecuteRequest,
+  { toolName: T }
+>;
+
+interface ExecutionContext {
+  storeId: string;
+  actorUserId: string;
+  fingerprint: string;
+}
+
+interface ToolOutcome {
+  auditLogId: string;
+  result: Prisma.InputJsonObject;
+}
+
+interface StoredAuditRow {
+  id: string;
+  storeId: string | null;
+  toolName: string | null;
+  afterJson: Prisma.JsonValue;
+}
+
+/** Stored next to the tool result in AuditLog.afterJson; stripped before returning results. */
+const FINGERPRINT_KEY = 'requestFingerprint';
+
 @Injectable()
 export class AgentGatewayService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly featureFlags: FeatureFlagResolverService,
     @Inject(AGENT_RATE_LIMITER) private readonly rateLimiter: AgentRateLimiter,
+    private readonly catalog: OwnerCatalogService,
+    private readonly stores: StoresService,
   ) {}
 
-  private requireStoreId(user: AccessTokenPayload): string {
+  private async loadAuthorizedStoreContext(user: AccessTokenPayload): Promise<{
+    storeId: string;
+    city: string;
+  }> {
+    // The assistant acts only on behalf of the store owner (Spec 04 Layer 3.1).
+    if (user.role !== 'OWNER') {
+      throw new ForbiddenException({
+        code: 'OWNER_ROLE_REQUIRED',
+        message: 'Only the store owner can use the AI assistant.',
+      });
+    }
     if (!user.storeId) {
       throw new ForbiddenException({
         code: 'NO_STORE_ASSOCIATED',
         message: 'No store is associated with this owner account',
       });
     }
-    return user.storeId;
-  }
+    const storeId = user.storeId;
 
-  private async loadAuthorizedStoreContext(user: AccessTokenPayload): Promise<{
-    storeId: string;
-    city: string;
-  }> {
-    const storeId = this.requireStoreId(user);
     const store = await this.prisma.withStore(storeId, (tx) =>
       tx.store.findUnique({
         where: { id: storeId },
@@ -91,7 +122,7 @@ export class AgentGatewayService {
       });
     }
 
-    if (user.role === 'OWNER' && store.ownerUserId !== user.sub) {
+    if (store.ownerUserId !== user.sub) {
       throw new ForbiddenException({
         code: 'STORE_ACCESS_DENIED',
         message: 'You do not have access to this store',
@@ -143,58 +174,36 @@ export class AgentGatewayService {
 
     // Layer 2: Explicit pre-checks for forbidden tools, confirmation flag, and policy bounds
     const parsed = this.validateAndClassifyRequest(rawBody);
+    const fingerprint = computeRequestFingerprint(parsed);
 
     // Layer 3: Idempotency replay check before consuming rate-limit quota
-    const existingAudit = await this.prisma.withStore(storeId, (tx) =>
-      tx.auditLog.findUnique({
-        where: { agentActionId: parsed.agentActionId },
-        select: {
-          id: true,
-          storeId: true,
-          toolName: true,
-          afterJson: true,
-        },
-      }),
-    );
-
+    const existingAudit = await this.findAuditByActionId(storeId, parsed.agentActionId);
     if (existingAudit) {
-      if (existingAudit.storeId !== storeId) {
-        throw new ConflictException({
-          code: 'AGENT_ACTION_ID_CONFLICT',
-          message: 'agentActionId is already in use.',
-        });
-      }
-      return {
-        executed: true,
-        replayed: true,
-        agentActionId: parsed.agentActionId,
-        toolName: parsed.toolName,
-        auditLogId: existingAudit.id,
-        result: existingAudit.afterJson,
-      };
+      return this.replayOrReject(existingAudit, storeId, parsed, fingerprint);
     }
 
     // Layer 4: Per-store mutation rate limit (30 / 5 min via Valkey)
     await this.rateLimiter.consume(storeId);
 
-    // Layer 5: Tenant-scoped RLS execution + business guardrails + AuditLog in one transaction
+    // Layer 5: Tenant-scoped RLS execution via domain services + AuditLog in one transaction
+    const ctx: ExecutionContext = { storeId, actorUserId: user.sub, fingerprint };
     try {
       const outcome = await this.prisma.withStore(storeId, async (tx) => {
         switch (parsed.toolName) {
           case 'update_item_price':
-            return this.execUpdateItemPrice(tx, storeId, user.sub, parsed);
+            return this.execUpdateItemPrice(tx, ctx, parsed);
           case 'toggle_item_stock':
-            return this.execToggleItemStock(tx, storeId, user.sub, parsed);
+            return this.execToggleItemStock(tx, ctx, parsed);
           case 'bulk_adjust_category_price':
-            return this.execBulkAdjustCategoryPrice(tx, storeId, user.sub, parsed);
+            return this.execBulkAdjustCategoryPrice(tx, ctx, parsed);
           case 'add_item_from_master':
-            return this.execAddItemFromMaster(tx, storeId, user.sub, parsed);
+            return this.execAddItemFromMaster(tx, ctx, parsed);
           case 'update_loose_item_price':
-            return this.execUpdateLooseItemPrice(tx, storeId, user.sub, parsed);
+            return this.execUpdateLooseItemPrice(tx, ctx, parsed);
           case 'update_store_hours':
-            return this.execUpdateStoreHours(tx, storeId, user.sub, parsed);
+            return this.execUpdateStoreHours(tx, ctx, parsed);
           case 'toggle_store_open_status':
-            return this.execToggleStoreOpenStatus(tx, storeId, user.sub, parsed);
+            return this.execToggleStoreOpenStatus(tx, ctx, parsed);
         }
       });
 
@@ -218,33 +227,55 @@ export class AgentGatewayService {
         result: outcome.result,
       };
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        const racedAudit = await this.prisma.withStore(storeId, (tx) =>
-          tx.auditLog.findUnique({
-            where: { agentActionId: parsed.agentActionId },
-            select: { id: true, storeId: true, afterJson: true },
-          }),
-        );
-        if (racedAudit && racedAudit.storeId === storeId) {
-          return {
-            executed: true,
-            replayed: true,
-            agentActionId: parsed.agentActionId,
-            toolName: parsed.toolName,
-            auditLogId: racedAudit.id,
-            result: racedAudit.afterJson,
-          };
-        }
-        throw new ConflictException({
-          code: 'AGENT_ACTION_ID_CONFLICT',
-          message: 'agentActionId is already in use.',
-        });
+      if (!isAgentActionIdUniqueViolation(error)) {
+        throw error;
       }
-      throw error;
+      // A concurrent retry with the same agentActionId committed first. Our transaction
+      // rolled back, so replay the winner if it belongs to this store and request.
+      const racedAudit = await this.findAuditByActionId(storeId, parsed.agentActionId);
+      if (racedAudit) {
+        return this.replayOrReject(racedAudit, storeId, parsed, fingerprint);
+      }
+      // Row exists but RLS hides it: the id was used by another store.
+      throw agentActionIdReused();
     }
+  }
+
+  private async findAuditByActionId(
+    storeId: string,
+    agentActionId: string,
+  ): Promise<StoredAuditRow | null> {
+    return this.prisma.withStore(storeId, (tx) =>
+      tx.auditLog.findUnique({
+        where: { agentActionId },
+        select: { id: true, storeId: true, toolName: true, afterJson: true },
+      }),
+    );
+  }
+
+  private replayOrReject(
+    audit: StoredAuditRow,
+    storeId: string,
+    req: AgentExecuteRequest,
+    fingerprint: string,
+  ): AgentExecuteResponse {
+    const { storedFingerprint, result } = splitStoredAfterJson(audit.afterJson);
+    if (
+      audit.storeId !== storeId ||
+      audit.toolName !== req.toolName ||
+      storedFingerprint !== fingerprint
+    ) {
+      throw agentActionIdReused();
+    }
+
+    return {
+      executed: true,
+      replayed: true,
+      agentActionId: req.agentActionId,
+      toolName: req.toolName,
+      auditLogId: audit.id,
+      result,
+    };
   }
 
   private validateAndClassifyRequest(rawBody: unknown): AgentExecuteRequest {
@@ -288,6 +319,8 @@ export class AgentGatewayService {
       });
     }
 
+    // These checks run before Zod so policy violations return the specific 422 codes
+    // required by Spec 04 instead of a generic 400 schema error.
     const rawArgs =
       envelope.arguments && typeof envelope.arguments === 'object' && !Array.isArray(envelope.arguments)
         ? (envelope.arguments as Record<string, unknown>)
@@ -350,28 +383,50 @@ export class AgentGatewayService {
     return parsed.data;
   }
 
+  private async writeAgentAudit(
+    tx: Prisma.TransactionClient,
+    ctx: ExecutionContext,
+    req: AgentExecuteRequest,
+    entry: {
+      action: string;
+      entityType: string;
+      entityId: string;
+      beforeJson: Prisma.InputJsonObject | null;
+      result: Prisma.InputJsonObject;
+    },
+  ): Promise<ToolOutcome> {
+    const audit = await tx.auditLog.create({
+      data: {
+        storeId: ctx.storeId,
+        actorUserId: ctx.actorUserId,
+        actorType: 'OWNER_AGENT_ASSISTED',
+        action: entry.action,
+        toolName: req.toolName,
+        agentActionId: req.agentActionId,
+        entityType: entry.entityType,
+        entityId: entry.entityId,
+        beforeJson: entry.beforeJson ?? Prisma.JsonNull,
+        afterJson: { ...entry.result, [FINGERPRINT_KEY]: ctx.fingerprint },
+      },
+      select: { id: true },
+    });
+    return { auditLogId: audit.id, result: entry.result };
+  }
+
   private async execUpdateItemPrice(
     tx: Prisma.TransactionClient,
-    storeId: string,
-    actorUserId: string,
-    req: Extract<AgentExecuteRequest, { toolName: 'update_item_price' }>,
-  ): Promise<{ auditLogId: string; result: unknown }> {
-    const existing = await tx.storeProduct.findFirst({
-      where: { id: req.arguments.storeProductId, storeId },
-      include: { masterProduct: { select: { nameEn: true } } },
-    });
+    ctx: ExecutionContext,
+    req: ToolRequest<'update_item_price'>,
+  ): Promise<ToolOutcome> {
+    const existing = await this.catalog.findStoreItemInTx(
+      tx,
+      ctx.storeId,
+      req.arguments.storeProductId,
+    );
 
-    if (!existing) {
-      throw new NotFoundException({
-        code: 'ITEM_NOT_FOUND',
-        message: 'Store product not found in your catalog.',
-      });
-    }
-
-    const itemName = existing.masterProduct?.nameEn ?? existing.customNameEn ?? 'Store Item';
     assertPriceWithinPolicy({
       itemId: existing.id,
-      itemName,
+      itemName: displayName(existing, 'Store Item'),
       currentPricePaise: existing.pricePaise,
       proposedPricePaise: req.arguments.newPricePaise,
       mrpPaise: existing.mrpPaise,
@@ -379,46 +434,32 @@ export class AgentGatewayService {
       highRiskThresholdPercent: AGENT_POLICY_BOUNDS.singleItemHighRiskDeltaPercent,
     });
 
-    const updated = await tx.storeProduct.update({
-      where: { id: existing.id },
-      data: { pricePaise: req.arguments.newPricePaise },
+    const updated = await this.catalog.applyStoreItemPatchInTx(tx, existing, {
+      pricePaise: req.arguments.newPricePaise,
     });
 
-    const beforeJson = {
-      storeProductId: existing.id,
-      pricePaise: existing.pricePaise,
-      mrpPaise: existing.mrpPaise,
-    };
-    const afterJson = {
-      storeProductId: updated.id,
-      pricePaise: updated.pricePaise,
-      mrpPaise: updated.mrpPaise,
-    };
-
-    const audit = await tx.auditLog.create({
-      data: {
-        storeId,
-        actorUserId,
-        actorType: 'OWNER_AGENT_ASSISTED',
-        action: 'AGENT_UPDATE_ITEM_PRICE',
-        toolName: req.toolName,
-        agentActionId: req.agentActionId,
-        entityType: 'StoreProduct',
-        entityId: updated.id,
-        beforeJson,
-        afterJson,
+    return this.writeAgentAudit(tx, ctx, req, {
+      action: 'AGENT_UPDATE_ITEM_PRICE',
+      entityType: 'StoreProduct',
+      entityId: updated.id,
+      beforeJson: {
+        storeProductId: existing.id,
+        pricePaise: existing.pricePaise,
+        mrpPaise: existing.mrpPaise,
+      },
+      result: {
+        storeProductId: updated.id,
+        pricePaise: updated.pricePaise,
+        mrpPaise: updated.mrpPaise,
       },
     });
-
-    return { auditLogId: audit.id, result: afterJson };
   }
 
   private async execToggleItemStock(
     tx: Prisma.TransactionClient,
-    storeId: string,
-    actorUserId: string,
-    req: Extract<AgentExecuteRequest, { toolName: 'toggle_item_stock' }>,
-  ): Promise<{ auditLogId: string; result: unknown }> {
+    ctx: ExecutionContext,
+    req: ToolRequest<'toggle_item_stock'>,
+  ): Promise<ToolOutcome> {
     const uniqueIds = Array.from(new Set(req.arguments.storeProductIds));
     if (uniqueIds.length > AGENT_POLICY_BOUNDS.maxBulkItemsPerAction) {
       throw new UnprocessableEntityException({
@@ -429,63 +470,40 @@ export class AgentGatewayService {
       });
     }
 
-    const items = await tx.storeProduct.findMany({
-      where: { id: { in: uniqueIds }, storeId },
-      select: { id: true, inStock: true },
-    });
+    const { before } = await this.catalog.setStockForItemsInTx(
+      tx,
+      ctx.storeId,
+      uniqueIds,
+      req.arguments.inStock,
+    );
 
-    if (items.length !== uniqueIds.length) {
-      throw new NotFoundException({
-        code: 'ITEM_NOT_FOUND',
-        message: 'One or more store products were not found in your catalog.',
-      });
-    }
-
-    await tx.storeProduct.updateMany({
-      where: { id: { in: uniqueIds }, storeId },
-      data: { inStock: req.arguments.inStock },
-    });
-
-    const beforeJson = {
-      items: items.map((item) => ({ storeProductId: item.id, inStock: item.inStock })),
-    };
-    const afterJson = {
-      inStock: req.arguments.inStock,
-      updatedCount: items.length,
-      storeProductIds: uniqueIds,
-    };
-
-    const audit = await tx.auditLog.create({
-      data: {
-        storeId,
-        actorUserId,
-        actorType: 'OWNER_AGENT_ASSISTED',
-        action: 'AGENT_TOGGLE_ITEM_STOCK',
-        toolName: req.toolName,
-        agentActionId: req.agentActionId,
-        entityType: 'StoreProduct',
-        entityId: uniqueIds.length === 1 ? uniqueIds[0]! : storeId,
-        beforeJson,
-        afterJson,
+    return this.writeAgentAudit(tx, ctx, req, {
+      action: 'AGENT_TOGGLE_ITEM_STOCK',
+      entityType: 'StoreProduct',
+      entityId: uniqueIds.length === 1 ? uniqueIds[0]! : ctx.storeId,
+      beforeJson: {
+        items: before.map((item) => ({ storeProductId: item.id, inStock: item.inStock })),
+      },
+      result: {
+        inStock: req.arguments.inStock,
+        updatedCount: before.length,
+        storeProductIds: uniqueIds,
       },
     });
-
-    return { auditLogId: audit.id, result: afterJson };
   }
 
   private async execBulkAdjustCategoryPrice(
     tx: Prisma.TransactionClient,
-    storeId: string,
-    actorUserId: string,
-    req: Extract<AgentExecuteRequest, { toolName: 'bulk_adjust_category_price' }>,
-  ): Promise<{ auditLogId: string; result: unknown }> {
+    ctx: ExecutionContext,
+    req: ToolRequest<'bulk_adjust_category_price'>,
+  ): Promise<ToolOutcome> {
     const cap = Math.min(req.arguments.maxItems, AGENT_POLICY_BOUNDS.maxBulkItemsPerAction);
-    const items = await tx.storeProduct.findMany({
-      where: { storeId, categoryId: req.arguments.categoryId },
-      include: { masterProduct: { select: { nameEn: true } } },
-      orderBy: { id: 'asc' },
-      take: cap + 1,
-    });
+    const items = await this.catalog.listCategoryItemsInTx(
+      tx,
+      ctx.storeId,
+      req.arguments.categoryId,
+      cap + 1,
+    );
 
     if (items.length === 0) {
       throw new NotFoundException({
@@ -517,121 +535,61 @@ export class AgentGatewayService {
       });
     }
 
-    const plannedUpdates: Array<{
-      id: string;
-      previousPricePaise: number;
-      nextPricePaise: number;
-    }> = [];
-
-    for (const item of items) {
+    const plannedUpdates = items.map((item) => {
       const nextPricePaise = computeAdjustedPricePaise(
         item.pricePaise,
         req.arguments.adjustmentType,
         req.arguments.delta,
       );
-      const itemName = item.masterProduct?.nameEn ?? item.customNameEn ?? 'Store Item';
       assertPriceWithinPolicy({
         itemId: item.id,
-        itemName,
+        itemName: displayName(item, 'Store Item'),
         currentPricePaise: item.pricePaise,
         proposedPricePaise: nextPricePaise,
         mrpPaise: item.mrpPaise,
         highRiskOverride: req.highRiskOverride,
         highRiskThresholdPercent: AGENT_POLICY_BOUNDS.bulkHighRiskDeltaPercent,
       });
-
-      plannedUpdates.push({
-        id: item.id,
-        previousPricePaise: item.pricePaise,
-        nextPricePaise,
-      });
-    }
-
-    for (const patch of plannedUpdates) {
-      await tx.storeProduct.update({
-        where: { id: patch.id },
-        data: { pricePaise: patch.nextPricePaise },
-      });
-    }
-
-    const beforeJson = {
-      categoryId: req.arguments.categoryId,
-      items: plannedUpdates.map((u) => ({
-        storeProductId: u.id,
-        pricePaise: u.previousPricePaise,
-      })),
-    };
-    const afterJson = {
-      categoryId: req.arguments.categoryId,
-      adjustmentType: req.arguments.adjustmentType,
-      delta: req.arguments.delta,
-      updatedCount: plannedUpdates.length,
-      items: plannedUpdates.map((u) => ({
-        storeProductId: u.id,
-        pricePaise: u.nextPricePaise,
-      })),
-    };
-
-    const audit = await tx.auditLog.create({
-      data: {
-        storeId,
-        actorUserId,
-        actorType: 'OWNER_AGENT_ASSISTED',
-        action: 'AGENT_BULK_ADJUST_CATEGORY_PRICE',
-        toolName: req.toolName,
-        agentActionId: req.agentActionId,
-        entityType: 'MasterCategory',
-        entityId: req.arguments.categoryId,
-        beforeJson,
-        afterJson,
-      },
+      return { item, nextPricePaise };
     });
 
-    return { auditLogId: audit.id, result: afterJson };
+    for (const { item, nextPricePaise } of plannedUpdates) {
+      await this.catalog.applyStoreItemPatchInTx(tx, item, { pricePaise: nextPricePaise });
+    }
+
+    return this.writeAgentAudit(tx, ctx, req, {
+      action: 'AGENT_BULK_ADJUST_CATEGORY_PRICE',
+      entityType: 'MasterCategory',
+      entityId: req.arguments.categoryId,
+      beforeJson: {
+        categoryId: req.arguments.categoryId,
+        items: plannedUpdates.map(({ item }) => ({
+          storeProductId: item.id,
+          pricePaise: item.pricePaise,
+        })),
+      },
+      result: {
+        categoryId: req.arguments.categoryId,
+        adjustmentType: req.arguments.adjustmentType,
+        delta: req.arguments.delta,
+        updatedCount: plannedUpdates.length,
+        items: plannedUpdates.map(({ item, nextPricePaise }) => ({
+          storeProductId: item.id,
+          pricePaise: nextPricePaise,
+        })),
+      },
+    });
   }
 
   private async execAddItemFromMaster(
     tx: Prisma.TransactionClient,
-    storeId: string,
-    actorUserId: string,
-    req: Extract<AgentExecuteRequest, { toolName: 'add_item_from_master' }>,
-  ): Promise<{ auditLogId: string; result: unknown }> {
-    const master = await tx.masterProduct.findUnique({
-      where: { id: req.arguments.masterProductId },
-      include: {
-        category: { select: { id: true, slug: true, isRestricted: true } },
-      },
-    });
-
-    if (!master || master.status !== 'ACTIVE') {
-      throw new NotFoundException({
-        code: 'MASTER_PRODUCT_NOT_FOUND',
-        message: 'Master product does not exist or is inactive.',
-      });
-    }
-
-    if (master.isRestricted || master.category.isRestricted) {
-      throw new UnprocessableEntityException({
-        code: 'RESTRICTED_ITEM_BLOCKED',
-        message: `Product '${master.nameEn}' is blocked by platform policy.`,
-      });
-    }
-
-    try {
-      assertNotRestrictedItem({
-        name: master.nameEn,
-        categorySlug: master.category.slug,
-        tags: master.synonyms,
-      });
-    } catch (err) {
-      if (err instanceof RestrictedItemError) {
-        throw new UnprocessableEntityException({
-          code: err.code,
-          message: err.message,
-        });
-      }
-      throw err;
-    }
+    ctx: ExecutionContext,
+    req: ToolRequest<'add_item_from_master'>,
+  ): Promise<ToolOutcome> {
+    const master = await this.catalog.loadAddableMasterProductInTx(
+      tx,
+      req.arguments.masterProductId,
+    );
 
     const pricePaise = req.arguments.pricePaise ?? master.mrpPaise;
     assertPriceWithinPolicy({
@@ -642,76 +600,37 @@ export class AgentGatewayService {
       highRiskOverride: req.highRiskOverride,
     });
 
-    const existing = await tx.storeProduct.findFirst({
-      where: { storeId, masterProductId: master.id },
-      select: { id: true },
+    const created = await this.catalog.createStoreItemFromMasterInTx(tx, ctx.storeId, master, {
+      pricePaise,
+      inStock: req.arguments.inStock,
     });
-    if (existing) {
-      throw new ConflictException({
-        code: 'ITEM_ALREADY_IN_CATALOG',
-        storeProductId: existing.id,
-        message: `Product '${master.nameEn}' is already in your store catalog.`,
-      });
-    }
 
-    const created = await tx.storeProduct.create({
-      data: {
-        storeId,
+    return this.writeAgentAudit(tx, ctx, req, {
+      action: 'AGENT_ADD_ITEM_FROM_MASTER',
+      entityType: 'StoreProduct',
+      entityId: created.id,
+      beforeJson: null,
+      result: {
+        storeProductId: created.id,
         masterProductId: master.id,
-        categoryId: master.categoryId,
-        pricePaise,
-        mrpPaise: master.mrpPaise,
-        unitType: master.unitType,
-        weightStepsGrams: resolveWeightStepsForUnitType(master.unitType),
-        inStock: req.arguments.inStock,
-        reviewStatus: 'APPROVED',
+        nameEn: master.nameEn,
+        pricePaise: created.pricePaise,
+        mrpPaise: created.mrpPaise,
+        inStock: created.inStock,
       },
     });
-
-    const afterJson = {
-      storeProductId: created.id,
-      masterProductId: master.id,
-      nameEn: master.nameEn,
-      pricePaise: created.pricePaise,
-      mrpPaise: created.mrpPaise,
-      inStock: created.inStock,
-    };
-
-    const audit = await tx.auditLog.create({
-      data: {
-        storeId,
-        actorUserId,
-        actorType: 'OWNER_AGENT_ASSISTED',
-        action: 'AGENT_ADD_ITEM_FROM_MASTER',
-        toolName: req.toolName,
-        agentActionId: req.agentActionId,
-        entityType: 'StoreProduct',
-        entityId: created.id,
-        beforeJson: Prisma.JsonNull,
-        afterJson,
-      },
-    });
-
-    return { auditLogId: audit.id, result: afterJson };
   }
 
   private async execUpdateLooseItemPrice(
     tx: Prisma.TransactionClient,
-    storeId: string,
-    actorUserId: string,
-    req: Extract<AgentExecuteRequest, { toolName: 'update_loose_item_price' }>,
-  ): Promise<{ auditLogId: string; result: unknown }> {
-    const existing = await tx.storeProduct.findFirst({
-      where: { id: req.arguments.storeProductId, storeId },
-      include: { masterProduct: { select: { nameEn: true } } },
-    });
-
-    if (!existing) {
-      throw new NotFoundException({
-        code: 'ITEM_NOT_FOUND',
-        message: 'Store product not found in your catalog.',
-      });
-    }
+    ctx: ExecutionContext,
+    req: ToolRequest<'update_loose_item_price'>,
+  ): Promise<ToolOutcome> {
+    const existing = await this.catalog.findStoreItemInTx(
+      tx,
+      ctx.storeId,
+      req.arguments.storeProductId,
+    );
 
     if (existing.unitType !== 'LOOSE_WEIGHT' && existing.unitType !== 'LOOSE_VOLUME') {
       throw new UnprocessableEntityException({
@@ -721,10 +640,9 @@ export class AgentGatewayService {
       });
     }
 
-    const itemName = existing.masterProduct?.nameEn ?? existing.customNameEn ?? 'Loose Item';
     assertPriceWithinPolicy({
       itemId: existing.id,
-      itemName,
+      itemName: displayName(existing, 'Loose Item'),
       currentPricePaise: existing.pricePaise,
       proposedPricePaise: req.arguments.pricePerBaseUnitPaise,
       mrpPaise: existing.mrpPaise,
@@ -732,134 +650,103 @@ export class AgentGatewayService {
       highRiskThresholdPercent: AGENT_POLICY_BOUNDS.singleItemHighRiskDeltaPercent,
     });
 
-    const nextWeightSteps = req.arguments.weightStepsGrams
-      ? normalizeLooseWeightSteps(req.arguments.weightStepsGrams)
-      : existing.weightStepsGrams;
-
-    const updated = await tx.storeProduct.update({
-      where: { id: existing.id },
-      data: {
-        pricePaise: req.arguments.pricePerBaseUnitPaise,
-        weightStepsGrams: nextWeightSteps,
-      },
+    const updated = await this.catalog.applyStoreItemPatchInTx(tx, existing, {
+      pricePaise: req.arguments.pricePerBaseUnitPaise,
+      ...(req.arguments.weightStepsGrams
+        ? { weightStepsGrams: req.arguments.weightStepsGrams }
+        : {}),
     });
 
-    const beforeJson = {
-      storeProductId: existing.id,
-      pricePaise: existing.pricePaise,
-      weightStepsGrams: existing.weightStepsGrams,
-    };
-    const afterJson = {
-      storeProductId: updated.id,
-      pricePaise: updated.pricePaise,
-      weightStepsGrams: updated.weightStepsGrams,
-    };
-
-    const audit = await tx.auditLog.create({
-      data: {
-        storeId,
-        actorUserId,
-        actorType: 'OWNER_AGENT_ASSISTED',
-        action: 'AGENT_UPDATE_LOOSE_ITEM_PRICE',
-        toolName: req.toolName,
-        agentActionId: req.agentActionId,
-        entityType: 'StoreProduct',
-        entityId: updated.id,
-        beforeJson,
-        afterJson,
+    return this.writeAgentAudit(tx, ctx, req, {
+      action: 'AGENT_UPDATE_LOOSE_ITEM_PRICE',
+      entityType: 'StoreProduct',
+      entityId: updated.id,
+      beforeJson: {
+        storeProductId: existing.id,
+        pricePaise: existing.pricePaise,
+        weightStepsGrams: existing.weightStepsGrams,
+      },
+      result: {
+        storeProductId: updated.id,
+        pricePaise: updated.pricePaise,
+        weightStepsGrams: updated.weightStepsGrams,
       },
     });
-
-    return { auditLogId: audit.id, result: afterJson };
   }
 
   private async execUpdateStoreHours(
     tx: Prisma.TransactionClient,
-    storeId: string,
-    actorUserId: string,
-    req: Extract<AgentExecuteRequest, { toolName: 'update_store_hours' }>,
-  ): Promise<{ auditLogId: string; result: unknown }> {
-    const store = await tx.store.findUnique({
-      where: { id: storeId },
-      select: { id: true, hoursJson: true },
-    });
-
-    if (!store) {
-      throw new NotFoundException({
-        code: 'STORE_NOT_FOUND',
-        message: 'Store not found.',
-      });
-    }
-
+    ctx: ExecutionContext,
+    req: ToolRequest<'update_store_hours'>,
+  ): Promise<ToolOutcome> {
+    const store = await this.stores.findStoreInTx(tx, ctx.storeId);
     const { before, after } = applyStoreHoursUpdate(store.hoursJson, req.arguments);
 
-    await tx.store.update({
-      where: { id: storeId },
-      data: { hoursJson: after as unknown as Prisma.InputJsonValue },
+    await this.stores.applyOperatingSettingsInTx(tx, ctx.storeId, { hoursJson: after });
+
+    return this.writeAgentAudit(tx, ctx, req, {
+      action: 'AGENT_UPDATE_STORE_HOURS',
+      entityType: 'Store',
+      entityId: ctx.storeId,
+      beforeJson: { hoursJson: before },
+      result: { hoursJson: after },
     });
-
-    const beforeJson = { hoursJson: before } as unknown as Prisma.InputJsonValue;
-    const afterJson = { hoursJson: after } as unknown as Prisma.InputJsonValue;
-
-    const audit = await tx.auditLog.create({
-      data: {
-        storeId,
-        actorUserId,
-        actorType: 'OWNER_AGENT_ASSISTED',
-        action: 'AGENT_UPDATE_STORE_HOURS',
-        toolName: req.toolName,
-        agentActionId: req.agentActionId,
-        entityType: 'Store',
-        entityId: storeId,
-        beforeJson,
-        afterJson,
-      },
-    });
-
-    return { auditLogId: audit.id, result: { hoursJson: after } };
   }
 
   private async execToggleStoreOpenStatus(
     tx: Prisma.TransactionClient,
-    storeId: string,
-    actorUserId: string,
-    req: Extract<AgentExecuteRequest, { toolName: 'toggle_store_open_status' }>,
-  ): Promise<{ auditLogId: string; result: unknown }> {
-    const store = await tx.store.findUnique({
-      where: { id: storeId },
-      select: { id: true, isOpenNow: true },
+    ctx: ExecutionContext,
+    req: ToolRequest<'toggle_store_open_status'>,
+  ): Promise<ToolOutcome> {
+    const store = await this.stores.findStoreInTx(tx, ctx.storeId);
+    const updated = await this.stores.applyOperatingSettingsInTx(tx, ctx.storeId, {
+      isOpenNow: req.arguments.isOpenNow,
     });
 
-    if (!store) {
-      throw new NotFoundException({
-        code: 'STORE_NOT_FOUND',
-        message: 'Store not found.',
-      });
-    }
-
-    const updated = await tx.store.update({
-      where: { id: storeId },
-      data: { isOpenNow: req.arguments.isOpenNow },
+    return this.writeAgentAudit(tx, ctx, req, {
+      action: 'AGENT_TOGGLE_STORE_OPEN_STATUS',
+      entityType: 'Store',
+      entityId: ctx.storeId,
+      beforeJson: { isOpenNow: store.isOpenNow },
+      result: { isOpenNow: updated.isOpenNow },
     });
-
-    const beforeJson = { isOpenNow: store.isOpenNow };
-    const afterJson = { isOpenNow: updated.isOpenNow };
-
-    const audit = await tx.auditLog.create({
-      data: {
-        storeId,
-        actorUserId,
-        actorType: 'OWNER_AGENT_ASSISTED',
-        action: 'AGENT_TOGGLE_STORE_OPEN_STATUS',
-        toolName: req.toolName,
-        agentActionId: req.agentActionId,
-        entityType: 'Store',
-        entityId: storeId,
-        beforeJson,
-        afterJson,
-      },
-    });
-
-    return { auditLogId: audit.id, result: afterJson };
   }
+}
+
+function displayName(
+  item: { customNameEn: string | null; masterProduct: { nameEn: string } | null },
+  fallback: string,
+): string {
+  return item.masterProduct?.nameEn ?? item.customNameEn ?? fallback;
+}
+
+function agentActionIdReused(): ConflictException {
+  return new ConflictException({
+    code: 'AGENT_ACTION_ID_REUSED',
+    message: 'This agentActionId was already used for a different request.',
+  });
+}
+
+/** True only for a unique violation on AuditLog.agentActionId (not other unique keys). */
+export function isAgentActionIdUniqueViolation(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+    return false;
+  }
+  const target: unknown = error.meta?.['target'];
+  const targets = Array.isArray(target) ? target.map(String) : [String(target ?? '')];
+  return targets.some((t) => t.includes('agent_action_id') || t.includes('agentActionId'));
+}
+
+function splitStoredAfterJson(afterJson: Prisma.JsonValue): {
+  storedFingerprint: string | undefined;
+  result: unknown;
+} {
+  if (afterJson === null || typeof afterJson !== 'object' || Array.isArray(afterJson)) {
+    return { storedFingerprint: undefined, result: afterJson };
+  }
+  const { [FINGERPRINT_KEY]: stored, ...result } = afterJson;
+  return {
+    storedFingerprint: typeof stored === 'string' ? stored : undefined,
+    result,
+  };
 }
