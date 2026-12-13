@@ -10,5 +10,175 @@
   "emptyOrdersToday": "No orders yet today. Share your shop link to start receiving orders.",
   "stockOn": "In Stock",
   "stockOff": "Out of Stock",
-  "aiAssistantTitle": "Voice & Chat Assistant"
+  "aiAssistantTitle": "Voice & Chat Assistant",
+  "authWelcomeTitle": "Take your kirana shop online in 10 minutes",
+  "authWelcomeSubtitle": "Free digital shop. Zero commission. Customers pay you directly.",
+  "authLanguageLabel": "App Language",
+  "authLanguageEnglish": "English",
+  "authLanguageKannada": "ಕನ್ನಡ (Coming soon)",
+  "authPhoneLabel": "Owner Mobile Number",
+  "authPhoneHint": "10-digit mobile number",
+  "authPhoneValidationError": "Enter a valid 10-digit Indian mobile number.",
+  "authConsentLabel": "I am 18+ years old and agree to ParamKirana's Store Terms and Privacy Notice (DPDP).",
+  "authConsentRequiredError": "Please confirm you are 18+ and accept the terms to continue.",
+  "authSendOtpButton": "Get 6-Digit OTP",
+  "authSendingOtp": "Sending OTP...",
+  "authOtpTitle": "Enter 6-digit OTP",
+  "authOtpSubtitle": "Sent to {phoneMasked}. Auto-reads SMS when available.",
+  "@authOtpSubtitle": {
+    "placeholders": {
+      "phoneMasked": {
+        "type": "String"
+      }
+    }
+  },
+  "authOtpLabel": "6-digit OTP",
+  "authOtpValidationError": "Enter the 6-digit OTP sent to your phone.",
+  "authVerifyOtpButton": "Verify & Continue",
+  "authVerifyingOtp": "Verifying...",
+  "authChangePhoneButton": "Change number",
+  "authResendOtpButton": "Resend OTP",
+  "authResendOtpIn": "Resend in {seconds}s",
+  "@authResendOtpIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "authSmsAutoReadHint": "Waiting for OTP SMS automatically (no SMS inbox access needed).",
+  "onboardingTitle": "Set Up Your Shop",
+  "onboardingStepProgress": "Step {current} of {total}",
+  "@onboardingStepProgress": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingNextButton": "Next",
+  "onboardingBackButton": "Back",
+  "onboardingStep1Title": "Shop Identity",
+  "onboardingStep1Subtitle": "Customers see your shop name, photo, and link.",
+  "onboardingShopNameLabel": "Shop Name",
+  "onboardingShopNameHint": "e.g. Ravi Kirana Stores",
+  "onboardingShopNameError": "Enter a shop name (at least 2 letters).",
+  "onboardingShopLinkPreview": "Your shop link: paramkirana.in/{slug}",
+  "@onboardingShopLinkPreview": {
+    "placeholders": {
+      "slug": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingShopTaglineLabel": "Short Tagline (Optional)",
+  "onboardingShopTaglineHint": "e.g. Fresh groceries delivered in 30 mins",
+  "onboardingShopPhotoLabel": "Shop Photo (Optional)",
+  "onboardingAddPhotoButton": "Add Shop Photo",
+  "onboardingChangePhotoButton": "Change Photo",
+  "onboardingPhotoSelected": "Photo selected: {fileName}",
+  "@onboardingPhotoSelected": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingStep2Title": "Shop Location",
+  "onboardingStep2Subtitle": "Help neighbours find and verify your shop.",
+  "onboardingAddressLabel": "Shop Address",
+  "onboardingAddressHint": "Shop no., street, area",
+  "onboardingAddressError": "Enter your shop address (at least 4 characters).",
+  "onboardingLandmarkLabel": "Nearby Landmark (Optional)",
+  "onboardingLandmarkHint": "e.g. Opposite Bus Stand",
+  "onboardingCityLabel": "City / Town",
+  "onboardingCityError": "Enter your city or town.",
+  "onboardingPincodeLabel": "6-Digit Pincode",
+  "onboardingPincodeError": "Enter a valid 6-digit Indian pincode.",
+  "onboardingCaptureGpsButton": "Capture GPS Pin (Optional)",
+  "onboardingGpsCaptured": "GPS pin saved ({lat}, {lng})",
+  "@onboardingGpsCaptured": {
+    "placeholders": {
+      "lat": {
+        "type": "String"
+      },
+      "lng": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingStep3Title": "Hours & Delivery",
+  "onboardingStep3Subtitle": "Pre-filled for a typical kirana. Adjust anytime.",
+  "onboardingOpenTimeLabel": "Opens at",
+  "onboardingCloseTimeLabel": "Closes at",
+  "onboardingDailyHoursSummary": "Daily hours: {openTime} – {closeTime}",
+  "@onboardingDailyHoursSummary": {
+    "placeholders": {
+      "openTime": {
+        "type": "String"
+      },
+      "closeTime": {
+        "type": "String"
+      }
+    }
+  },
+  "onboardingSupportsPickup": "Allow Shop Pickup",
+  "onboardingSupportsDelivery": "Allow Home Delivery",
+  "onboardingFulfillmentRequiredError": "Turn on Pickup or Home Delivery (at least one).",
+  "onboardingDeliveryPincodesLabel": "Delivery Pincodes (comma separated)",
+  "onboardingMinOrderLabel": "Minimum Order (₹)",
+  "onboardingDeliveryFeeLabel": "Delivery Charge (₹)",
+  "onboardingStep4Title": "Payments & FSSAI",
+  "onboardingStep4Subtitle": "Customers pay you directly via cash or UPI. ParamKirana never holds your money.",
+  "onboardingUpiIdLabel": "Shop UPI ID (Optional)",
+  "onboardingUpiIdHint": "e.g. ravistores@okaxis",
+  "onboardingUpiPayeeNameLabel": "UPI Payee Name (Optional)",
+  "onboardingUpiPayeeNameHint": "Name shown in customer UPI app",
+  "onboardingFssaiLabel": "14-Digit FSSAI Number (Optional for draft)",
+  "onboardingFssaiHint": "Required before going live for food sales",
+  "onboardingFssaiError": "FSSAI number must be exactly 14 digits.",
+  "onboardingSaveAndContinueItems": "Save Shop & Pick Items",
+  "onboardingSavingShop": "Creating your shop...",
+  "onboardingStep5Title": "Pick Starter Items",
+  "onboardingStep5Subtitle": "Pre-selected staples at MRP. Uncheck items you don't sell or set a store discount.",
+  "onboardingDiscountLabel": "Quick Pricing",
+  "onboardingDiscountMrp": "At MRP",
+  "onboardingDiscountPercent": "{percent}% off",
+  "@onboardingDiscountPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingCategoryAll": "All",
+  "onboardingSelectedItemsCount": "{count} items selected",
+  "@onboardingSelectedItemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPublishShopButton": "Publish Shop",
+  "onboardingPublishingShop": "Publishing your shop...",
+  "onboardingSkipCatalogButton": "Skip items for now & Publish",
+  "onboardingShopPublishedMessage": "Your shop is live! Share your link to start taking orders.",
+  "onboardingCatalogEmpty": "Starter items are loading or unavailable right now. You can publish now and add items later.",
+  "itemsTabTitle": "Items Catalog",
+  "shareTabTitle": "Share Shop & QR",
+  "moreTabTitle": "More Settings",
+  "moreLogoutButton": "Log Out",
+  "pendingSyncBanner": "{count} offline changes waiting to sync",
+  "@pendingSyncBanner": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "genericErrorTryAgain": "Something went wrong. Please try again."
 }

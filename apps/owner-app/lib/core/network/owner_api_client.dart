@@ -1,0 +1,669 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+
+import '../auth/token_storage.dart';
+import '../logging/safe_logger.dart';
+import '../models/owner_models.dart';
+
+/// Structured error thrown by [OwnerApiClient] with HTTP status and server code.
+class OwnerApiException implements Exception {
+  const OwnerApiException({
+    required this.message,
+    this.statusCode,
+    this.code,
+    this.isNetworkError = false,
+  });
+
+  final String message;
+  final int? statusCode;
+  final String? code;
+  final bool isNetworkError;
+
+  bool get isRetryable {
+    if (isNetworkError) return true;
+    final status = statusCode;
+    if (status == null) return true;
+    return status == 408 || status == 429 || status >= 500;
+  }
+
+  @override
+  String toString() =>
+      'OwnerApiException(status=$statusCode, code=$code, message=$message)';
+}
+
+/// Abstract gateway for all B-06 owner API calls (makes sync & UI cleanly testable).
+abstract class OwnerApiGateway {
+  Future<int> requestOtp({
+    required String phone,
+    String purpose = 'LOGIN',
+    String roleHint = 'OWNER',
+  });
+
+  Future<AuthSession> verifyOtp({
+    required String phone,
+    required String code,
+    required String deviceId,
+    required String language,
+    String consentVersion = '1.0',
+    String platform = 'ANDROID',
+    String? name,
+  });
+
+  Future<void> logout();
+
+  Future<void> registerDeviceToken({
+    required String deviceId,
+    required String fcmToken,
+    String platform = 'ANDROID',
+    int? ramMb,
+    int? androidApiLevel,
+    String? abi,
+    String? manufacturer,
+  });
+
+  Future<CreateStoreResult> createStore(CreateStoreRequest request);
+
+  Future<OwnerStoreOverview> getOwnerStore();
+
+  Future<OwnerStoreProfile> updateOwnerStore(Map<String, dynamic> patch);
+
+  Future<String> uploadCatalogImage({
+    required List<int> bytes,
+    required String fileName,
+  });
+
+  Future<List<MasterCatalogItem>> listMasterCatalog({
+    String? categoryId,
+    String? query,
+    String? cursor,
+    int limit = 50,
+  });
+
+  Future<int> bulkAddCatalog({
+    required List<String> masterProductIds,
+    int defaultDiscountPercent = 0,
+  });
+
+  Future<CatalogDeltaPage> listStoreItems({
+    String? updatedSinceIso,
+    String? cursor,
+    int limit = 100,
+  });
+
+  Future<StoreProductDto> updateStoreItem({
+    required String storeProductId,
+    required Map<String, dynamic> patch,
+  });
+
+  Future<OwnerOrdersPage> listOrders({
+    String? status,
+    String? dateIst,
+    String? cursor,
+    int limit = 50,
+  });
+}
+
+/// Dio HTTP client with single-flight JWT refresh and Pino-safe logging.
+class OwnerApiClient implements OwnerApiGateway {
+  OwnerApiClient({
+    required TokenStorage tokenStorage,
+    SafeLogger? logger,
+    String? baseUrl,
+    Dio? dio,
+    Dio? refreshDio,
+    void Function()? onSessionExpired,
+  })  : _tokenStorage = tokenStorage,
+        _logger = logger ?? SafeLogger(),
+        _onSessionExpired = onSessionExpired,
+        _dio = dio ??
+            Dio(
+              BaseOptions(
+                baseUrl: baseUrl ?? defaultBaseUrl,
+                connectTimeout: const Duration(seconds: 15),
+                receiveTimeout: const Duration(seconds: 20),
+                headers: const {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json',
+                },
+              ),
+            ) {
+    _refreshDio = refreshDio ??
+        Dio(
+          BaseOptions(
+            baseUrl: _dio.options.baseUrl,
+            connectTimeout: _dio.options.connectTimeout,
+            receiveTimeout: _dio.options.receiveTimeout,
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+          ),
+        );
+
+    _dio.interceptors.add(
+      _JwtAuthInterceptor(
+        dio: _dio,
+        refreshDio: _refreshDio,
+        tokenStorage: _tokenStorage,
+        logger: _logger,
+        onSessionExpired: _onSessionExpired,
+      ),
+    );
+    _dio.interceptors.add(_SafeLoggingInterceptor(logger: _logger));
+  }
+
+  static const String defaultBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://10.0.2.2:3001',
+  );
+
+  final TokenStorage _tokenStorage;
+  final SafeLogger _logger;
+  final void Function()? _onSessionExpired;
+  final Dio _dio;
+  late final Dio _refreshDio;
+
+  Dio get dio => _dio;
+
+  @override
+  Future<int> requestOtp({
+    required String phone,
+    String purpose = 'LOGIN',
+    String roleHint = 'OWNER',
+  }) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/auth/otp/request',
+        data: {
+          'phone': phone,
+          'purpose': purpose,
+          'roleHint': roleHint,
+        },
+        options: Options(extra: const {'skipAuth': true}),
+      );
+      final data = response.data ?? const <String, dynamic>{};
+      return (data['expiresInSeconds'] as num?)?.toInt() ?? 300;
+    });
+  }
+
+  @override
+  Future<AuthSession> verifyOtp({
+    required String phone,
+    required String code,
+    required String deviceId,
+    required String language,
+    String consentVersion = '1.0',
+    String platform = 'ANDROID',
+    String? name,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/auth/otp/verify',
+        data: {
+          'phone': phone,
+          'code': code,
+          'deviceId': deviceId,
+          'platform': platform,
+          'consentVersion': consentVersion,
+          'language': language,
+          'isAge18Plus': true,
+          if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+        },
+        options: Options(extra: const {'skipAuth': true}),
+      );
+      final data = response.data!;
+      final session = AuthSession(
+        accessToken: data['accessToken'] as String,
+        refreshToken: data['refreshToken'] as String,
+        deviceId: deviceId,
+        user: AuthUser.fromJson(data['user'] as Map<String, dynamic>),
+      );
+      await _tokenStorage.saveSession(session);
+      return session;
+    });
+  }
+
+  @override
+  Future<void> logout() async {
+    try {
+      await _dio.post<Map<String, dynamic>>('/api/v1/auth/logout');
+    } catch (error) {
+      _logger.warn('Logout API call failed; clearing local session anyway', {
+        'err': error.toString(),
+      });
+    } finally {
+      await _tokenStorage.clearSession();
+    }
+  }
+
+  @override
+  Future<void> registerDeviceToken({
+    required String deviceId,
+    required String fcmToken,
+    String platform = 'ANDROID',
+    int? ramMb,
+    int? androidApiLevel,
+    String? abi,
+    String? manufacturer,
+  }) async {
+    await _guard(() async {
+      await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/device-token',
+        data: {
+          'deviceId': deviceId,
+          'fcmToken': fcmToken,
+          'platform': platform,
+          if (ramMb != null) 'ramMb': ramMb,
+          if (androidApiLevel != null) 'androidApiLevel': androidApiLevel,
+          if (abi != null) 'abi': abi,
+          if (manufacturer != null) 'manufacturer': manufacturer,
+        },
+      );
+    });
+  }
+
+  @override
+  Future<CreateStoreResult> createStore(CreateStoreRequest request) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/stores',
+        data: request.toJson(),
+      );
+      final result = CreateStoreResult.fromJson(response.data!);
+
+      // Store creation promotes role to OWNER and attaches storeId to the JWT.
+      final existing = await _tokenStorage.readSession();
+      if (existing != null) {
+        await _tokenStorage.saveSession(
+          existing.copyWith(
+            accessToken: result.accessToken,
+            user: existing.user.copyWith(
+              role: 'OWNER',
+              storeId: result.store.id,
+            ),
+          ),
+        );
+      }
+      return result;
+    });
+  }
+
+  @override
+  Future<OwnerStoreOverview> getOwnerStore() async {
+    return _guard(() async {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/owner/store',
+      );
+      return OwnerStoreOverview.fromJson(response.data!);
+    });
+  }
+
+  @override
+  Future<OwnerStoreProfile> updateOwnerStore(
+    Map<String, dynamic> patch,
+  ) async {
+    return _guard(() async {
+      final response = await _dio.patch<Map<String, dynamic>>(
+        '/api/v1/owner/store',
+        data: patch,
+      );
+      return OwnerStoreProfile.fromJson(
+        response.data!['store'] as Map<String, dynamic>,
+      );
+    });
+  }
+
+  @override
+  Future<String> uploadCatalogImage({
+    required List<int> bytes,
+    required String fileName,
+  }) async {
+    return _guard(() async {
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      });
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/catalog/upload-image',
+        data: formData,
+        options: Options(contentType: 'multipart/form-data'),
+      );
+      final data = response.data ?? const <String, dynamic>{};
+      final url = (data['mediumUrl'] as String?) ??
+          (data['url'] as String?) ??
+          (data['thumbUrl'] as String?);
+      if (url == null || url.isEmpty) {
+        throw const OwnerApiException(
+          message: 'Server did not return an uploaded image URL.',
+          code: 'INVALID_UPLOAD_RESPONSE',
+        );
+      }
+      return url;
+    });
+  }
+
+  @override
+  Future<List<MasterCatalogItem>> listMasterCatalog({
+    String? categoryId,
+    String? query,
+    String? cursor,
+    int limit = 50,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/owner/master-catalog',
+        queryParameters: {
+          if (categoryId != null && categoryId.isNotEmpty)
+            'categoryId': categoryId,
+          if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+          if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+          'limit': limit,
+        },
+      );
+      final rawItems = response.data?['items'] as List<dynamic>? ?? const [];
+      return rawItems
+          .whereType<Map<String, dynamic>>()
+          .map(MasterCatalogItem.fromJson)
+          .toList();
+    });
+  }
+
+  @override
+  Future<int> bulkAddCatalog({
+    required List<String> masterProductIds,
+    int defaultDiscountPercent = 0,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/catalog/bulk-add',
+        data: {
+          'items': masterProductIds
+              .map((id) => {'masterProductId': id})
+              .toList(),
+          'defaultDiscountPercent': defaultDiscountPercent,
+        },
+      );
+      return (response.data?['addedCount'] as num?)?.toInt() ?? 0;
+    });
+  }
+
+  @override
+  Future<CatalogDeltaPage> listStoreItems({
+    String? updatedSinceIso,
+    String? cursor,
+    int limit = 100,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/owner/catalog/items',
+        queryParameters: {
+          if (updatedSinceIso != null && updatedSinceIso.isNotEmpty)
+            'updatedSince': updatedSinceIso,
+          if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+          'limit': limit,
+        },
+      );
+      return CatalogDeltaPage.fromJson(response.data!);
+    });
+  }
+
+  @override
+  Future<StoreProductDto> updateStoreItem({
+    required String storeProductId,
+    required Map<String, dynamic> patch,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.patch<Map<String, dynamic>>(
+        '/api/v1/owner/catalog/items/$storeProductId',
+        data: patch,
+      );
+      return StoreProductDto.fromJson(
+        response.data!['item'] as Map<String, dynamic>,
+      );
+    });
+  }
+
+  @override
+  Future<OwnerOrdersPage> listOrders({
+    String? status,
+    String? dateIst,
+    String? cursor,
+    int limit = 50,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/owner/orders',
+        queryParameters: {
+          if (status != null && status.isNotEmpty) 'status': status,
+          if (dateIst != null && dateIst.isNotEmpty) 'date': dateIst,
+          if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+          'limit': limit,
+        },
+      );
+      return OwnerOrdersPage.fromJson(response.data!);
+    });
+  }
+
+  Future<T> _guard<T>(Future<T> Function() fn) async {
+    try {
+      return await fn();
+    } on OwnerApiException {
+      rethrow;
+    } on DioException catch (err) {
+      throw _mapDioError(err);
+    }
+  }
+
+  OwnerApiException _mapDioError(DioException err) {
+    final isNetwork = err.type == DioExceptionType.connectionTimeout ||
+        err.type == DioExceptionType.receiveTimeout ||
+        err.type == DioExceptionType.sendTimeout ||
+        err.type == DioExceptionType.connectionError;
+
+    final responseData = err.response?.data;
+    String? code;
+    String message = 'Unable to reach ParamKirana server. Please try again.';
+
+    if (responseData is Map<String, dynamic>) {
+      code = responseData['code'] as String?;
+      final rawMessage = responseData['message'];
+      if (rawMessage is String && rawMessage.isNotEmpty) {
+        message = rawMessage;
+      } else if (rawMessage is List && rawMessage.isNotEmpty) {
+        message = rawMessage.first.toString();
+      }
+    } else if (!isNetwork && err.message != null) {
+      message = SafeLogger.sanitizeString(err.message!);
+    }
+
+    return OwnerApiException(
+      message: message,
+      statusCode: err.response?.statusCode,
+      code: code,
+      isNetworkError: isNetwork,
+    );
+  }
+}
+
+/// Attaches Bearer JWT and performs single-flight refresh rotation on 401.
+class _JwtAuthInterceptor extends Interceptor {
+  _JwtAuthInterceptor({
+    required this.dio,
+    required this.refreshDio,
+    required this.tokenStorage,
+    required this.logger,
+    this.onSessionExpired,
+  });
+
+  final Dio dio;
+  final Dio refreshDio;
+  final TokenStorage tokenStorage;
+  final SafeLogger logger;
+  final void Function()? onSessionExpired;
+
+  Completer<String?>? _refreshCompleter;
+
+  @override
+  Future<void> onRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
+    if (options.extra['skipAuth'] == true) {
+      handler.next(options);
+      return;
+    }
+
+    final session = await tokenStorage.readSession();
+    if (session != null && session.accessToken.isNotEmpty) {
+      options.headers['Authorization'] = 'Bearer ${session.accessToken}';
+    }
+    handler.next(options);
+  }
+
+  @override
+  Future<void> onError(
+    DioException err,
+    ErrorInterceptorHandler handler,
+  ) async {
+    final statusCode = err.response?.statusCode;
+    final options = err.requestOptions;
+    final alreadyRetried = options.extra['authRetried'] == true;
+    final skipAuth = options.extra['skipAuth'] == true;
+    final isRefreshPath = options.path.contains('/api/v1/auth/refresh');
+
+    if (statusCode != 401 || alreadyRetried || skipAuth || isRefreshPath) {
+      handler.next(err);
+      return;
+    }
+
+    final newAccessToken = await _refreshAccessToken();
+    if (newAccessToken == null) {
+      handler.next(err);
+      return;
+    }
+
+    try {
+      final retryOptions = options.copyWith(
+        headers: {
+          ...options.headers,
+          'Authorization': 'Bearer $newAccessToken',
+        },
+        extra: {
+          ...options.extra,
+          'authRetried': true,
+        },
+      );
+      final retryResponse = await dio.fetch<dynamic>(retryOptions);
+      handler.resolve(retryResponse);
+    } on DioException catch (retryErr) {
+      handler.next(retryErr);
+    }
+  }
+
+  Future<String?> _refreshAccessToken() async {
+    if (_refreshCompleter != null) {
+      return _refreshCompleter!.future;
+    }
+
+    final completer = Completer<String?>();
+    _refreshCompleter = completer;
+
+    try {
+      final session = await tokenStorage.readSession();
+      if (session == null || session.refreshToken.isEmpty) {
+        completer.complete(null);
+        return null;
+      }
+
+      logger.info('Refreshing expired access token');
+      final response = await refreshDio.post<Map<String, dynamic>>(
+        '/api/v1/auth/refresh',
+        data: {
+          'refreshToken': session.refreshToken,
+          'deviceId': session.deviceId,
+        },
+      );
+
+      final data = response.data;
+      final nextAccess = data?['accessToken'] as String?;
+      final nextRefresh = data?['refreshToken'] as String?;
+      if (nextAccess == null || nextRefresh == null) {
+        await tokenStorage.clearSession();
+        onSessionExpired?.call();
+        completer.complete(null);
+        return null;
+      }
+
+      await tokenStorage.saveSession(
+        session.copyWith(
+          accessToken: nextAccess,
+          refreshToken: nextRefresh,
+        ),
+      );
+      completer.complete(nextAccess);
+      return nextAccess;
+    } catch (error) {
+      logger.warn('Refresh token failed; clearing session', {
+        'err': error.toString(),
+      });
+      await tokenStorage.clearSession();
+      onSessionExpired?.call();
+      completer.complete(null);
+      return null;
+    } finally {
+      _refreshCompleter = null;
+    }
+  }
+}
+
+/// Logs HTTP activity using [SafeLogger] without ever emitting headers or bodies
+/// that could contain tokens, OTPs, phone numbers, or addresses.
+class _SafeLoggingInterceptor extends Interceptor {
+  _SafeLoggingInterceptor({required this.logger});
+
+  final SafeLogger logger;
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    options.extra['startedAtMs'] = DateTime.now().millisecondsSinceEpoch;
+    logger.debug('http_request', {
+      'method': options.method,
+      'path': options.path,
+    });
+    handler.next(options);
+  }
+
+  @override
+  void onResponse(
+    Response<dynamic> response,
+    ResponseInterceptorHandler handler,
+  ) {
+    final startedAt = response.requestOptions.extra['startedAtMs'] as int?;
+    final elapsedMs = startedAt != null
+        ? DateTime.now().millisecondsSinceEpoch - startedAt
+        : null;
+    logger.info('http_response', {
+      'method': response.requestOptions.method,
+      'path': response.requestOptions.path,
+      'statusCode': response.statusCode,
+      if (elapsedMs != null) 'durationMs': elapsedMs,
+    });
+    handler.next(response);
+  }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    final startedAt = err.requestOptions.extra['startedAtMs'] as int?;
+    final elapsedMs = startedAt != null
+        ? DateTime.now().millisecondsSinceEpoch - startedAt
+        : null;
+    logger.warn('http_error', {
+      'method': err.requestOptions.method,
+      'path': err.requestOptions.path,
+      'statusCode': err.response?.statusCode,
+      'errorType': err.type.name,
+      if (elapsedMs != null) 'durationMs': elapsedMs,
+    });
+    handler.next(err);
+  }
+}
