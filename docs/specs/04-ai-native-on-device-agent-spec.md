@@ -92,7 +92,7 @@ All tool definitions are versioned Zod schemas shared between Flutter (client va
 | `bulk_adjust_category_price` | `{ categoryId: uuid, adjustmentType: "PERCENT" \| "FLAT_PAISE", delta: number, maxItems?: int (<=20) }` | Never exceeds item MRP; rejects > 30% bulk price change without `HIGH_RISK_CONFIRM`. |
 | `add_item_from_master` | `{ masterProductId: uuid, pricePaise?: int, inStock?: boolean }` | Defaults to MRP; enforces server restricted-item blocklist. |
 | `update_loose_item_price` | `{ storeProductId: uuid, pricePerBaseUnitPaise: int, weightStepsGrams?: int[] }` | Validates allowed weight steps (`100..10000` g). |
-| `update_store_hours` | `{ dayOfWeek: 0..6 \| "ALL", openTime: "HH:MM", closeTime: "HH:MM", isClosed?: boolean }` | Validated `HH:MM` format in `Asia/Kolkata`. |
+| `update_store_hours` | `{ dayOfWeek: 0..6 \| "ALL", openTime: "HH:MM", closeTime: "HH:MM", isClosed?: boolean }` | `dayOfWeek` uses `0 = Sunday … 6 = Saturday` (same as JavaScript `Date.getDay()`). Validated `HH:MM` format in `Asia/Kolkata`; the merged weekly hours are validated with the same `StoreHoursSchema` as the owner Settings screen. |
 | `toggle_store_open_status` | `{ isOpenNow: boolean }` | Immediate confirmation card (*"Close shop for new orders?"*). |
 
 ### 4.3 Hard-Blocked Capabilities (NEVER Exposed as Tools)
@@ -124,10 +124,10 @@ The following actions are **permanently forbidden** from the agent tool registry
 
 ### Layer 3: Server-Side Policy & Guardrail Engine (`apps/api/src/modules/agent-gateway/`)
 The server assumes the mobile client or LLM could be buggy or compromised and re-validates **everything**:
-1. **Authentication & Tenant Isolation:** Uses the owner's normal JWT + `withStoreContext(storeId)` PostgreSQL RLS. No agent service account, no privilege escalation.
+1. **Authentication & Tenant Isolation:** Uses the owner's normal JWT + `withStoreContext(storeId)` PostgreSQL RLS. Only the `OWNER` role may call the agent endpoints (`STAFF` and `ADMIN` get `403`). No agent service account, no privilege escalation. Mutations are delegated to the same `owner-catalog` / `stores` domain logic used by the owner app's manual screens.
 2. **Schema & Allowlist Validation:** Validates `toolName` against the strict allowlist and validates `arguments` with Zod from `packages/shared/src/agent-tools.ts`.
 3. **Explicit Confirmation Flag:** Rejects any request where `confirmedByOwner !== true`.
-4. **Idempotency:** Requires a client-generated UUID `agentActionId`. Duplicate retries (common on flaky 4G) return the cached previous result rather than applying a discount twice!
+4. **Idempotency:** Requires a client-generated UUID `agentActionId`. Duplicate retries (common on flaky 4G) return the cached previous result rather than applying a discount twice! The server stores a SHA-256 fingerprint of the confirmed request (tool, arguments, `highRiskOverride`); reusing an `agentActionId` for a different request, or one already used by another store, returns `409 AGENT_ACTION_ID_REUSED`.
 5. **Business Safety Bounds:**
    - `pricePaise <= 0` -> `422 INVALID_PRICE`.
    - `pricePaise > mrpPaise` -> `422 PRICE_EXCEEDS_MRP`.

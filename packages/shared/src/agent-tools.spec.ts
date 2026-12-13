@@ -24,6 +24,20 @@ describe('AI agent tool contracts & safety rules', () => {
     expect(parsed.success).toBe(true);
   });
 
+  it('limits loose weight steps to the 100..10000 g agent bound (Spec 04 Section 4.2)', () => {
+    const build = (weightStepsGrams: number[]) =>
+      AgentExecuteRequestSchema.safeParse({
+        agentActionId: validUuid,
+        confirmedByOwner: true,
+        toolName: 'update_loose_item_price',
+        arguments: { storeProductId: validItemUuid, pricePerBaseUnitPaise: 15000, weightStepsGrams },
+      });
+
+    expect(build([100, 500, 10_000]).success).toBe(true);
+    expect(build([AGENT_POLICY_BOUNDS.looseWeightStepMinGrams - 1]).success).toBe(false);
+    expect(build([AGENT_POLICY_BOUNDS.looseWeightStepMaxGrams + 1]).success).toBe(false);
+  });
+
   it('rejects unconfirmed actions (Two-Phase Commit enforcement)', () => {
     const parsed = AgentExecuteRequestSchema.safeParse({
       agentActionId: validUuid,

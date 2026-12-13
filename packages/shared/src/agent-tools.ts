@@ -10,6 +10,8 @@ export const AGENT_POLICY_BOUNDS = {
   singleItemHighRiskDeltaPercent: 50,
   bulkHighRiskDeltaPercent: 30,
   maxMutationsPerFiveMin: 30,
+  looseWeightStepMinGrams: 100,
+  looseWeightStepMaxGrams: 10_000,
 } as const;
 
 export const READ_ONLY_AGENT_TOOLS = [
@@ -79,7 +81,13 @@ export const UpdateLooseItemPriceArgsSchema = z.object({
   storeProductId: z.string().uuid(),
   pricePerBaseUnitPaise: z.number().int().positive().max(100_000_000),
   weightStepsGrams: z
-    .array(z.number().int().min(50).max(25_000))
+    .array(
+      z
+        .number()
+        .int()
+        .min(AGENT_POLICY_BOUNDS.looseWeightStepMinGrams)
+        .max(AGENT_POLICY_BOUNDS.looseWeightStepMaxGrams),
+    )
     .min(1)
     .max(6)
     .optional(),

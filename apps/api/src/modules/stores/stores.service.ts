@@ -11,6 +11,8 @@ import { type Prisma, type Store } from '@paramkirana/db';
 import {
   type CreateStoreSchema,
   DEFAULT_STORE_HOURS,
+  type StoreHours,
+  StoreHoursSchema,
   type UpdateStoreSchema,
   type UserRole,
   maskPhone,
@@ -52,6 +54,12 @@ export interface OwnerStoreOverview {
 export interface CreateStoreResult {
   store: Store;
   accessToken: string;
+}
+
+/** The only store fields the AI agent gateway is allowed to change. */
+export interface StoreOperatingSettingsPatch {
+  isOpenNow?: boolean;
+  hoursJson?: StoreHours;
 }
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -390,6 +398,49 @@ export class StoresService {
     );
 
     return { store: updatedStore };
+  }
+
+  /*
+   * Transaction-level building blocks shared with the AI agent gateway. They run
+   * inside a caller-owned `withStore` transaction and do not write audit rows.
+   */
+
+  async findStoreInTx(tx: Prisma.TransactionClient, storeId: string): Promise<Store> {
+    const store = await tx.store.findUnique({ where: { id: storeId } });
+    if (!store) {
+      throw new NotFoundException({
+        code: 'STORE_NOT_FOUND',
+        message: 'Store not found',
+      });
+    }
+    return store;
+  }
+
+  async applyOperatingSettingsInTx(
+    tx: Prisma.TransactionClient,
+    storeId: string,
+    patch: StoreOperatingSettingsPatch,
+  ): Promise<Store> {
+    const updateData: Prisma.StoreUpdateInput = {};
+    if (patch.isOpenNow !== undefined) {
+      updateData.isOpenNow = patch.isOpenNow;
+    }
+    if (patch.hoursJson !== undefined) {
+      const parsed = StoreHoursSchema.safeParse(patch.hoursJson);
+      if (!parsed.success) {
+        throw new BadRequestException({
+          code: 'INVALID_STORE_HOURS',
+          message: 'Store hours are invalid.',
+          details: parsed.error.flatten().fieldErrors,
+        });
+      }
+      updateData.hoursJson = parsed.data as Prisma.InputJsonValue;
+    }
+
+    return tx.store.update({
+      where: { id: storeId },
+      data: updateData,
+    });
   }
 
   async uploadCatalogImage(
