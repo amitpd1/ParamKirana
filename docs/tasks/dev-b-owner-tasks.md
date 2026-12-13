@@ -5,6 +5,8 @@
 *Owned paths: `apps/owner-app/**`, `apps/api/src/modules/{owner-auth,stores,owner-catalog,owner-orders,alerts,agent-gateway}/**`.*
 
 > **Independence Rule:** Never modify `apps/web/` or Dev A's NestJS modules (`storefront`, `customer-*`, `cart`, `admin`). Use `POST /api/v1/dev/simulate-customer-order` during local development to trigger real incoming orders, FCM alerts, and escalation steps without running the web storefront!
+>
+> **Code Review Gate:** After completing each remaining task (`B-07` through `B-11`), immediately initiate its corresponding code review task (`B-XX-CR`) before starting the next task. *(Completed tasks `B-01` through `B-06` are excluded.)* All critical/high findings must be resolved and all checks (`flutter analyze`, `flutter test`, and any affected API checks) must pass before merging.
 
 ---
 
@@ -98,6 +100,14 @@
   4. Build OEM-aware **"Keep Alerts Working"** guided wizard in Flutter detecting `Xiaomi`, `Oppo`, `Vivo`, `Realme`, `Samsung`, `OnePlus` and linking straight to battery/autostart/notification settings.
 - **Tests:** Android Kotlin unit tests for payload parsing & channel creation; Flutter widget test for OEM battery guide; manual handset verification test plan documented.
 
+### B-07-CR: Code Review — B-07 (Android Native Order Alarm Service & OEM Battery Guide)
+- **Trigger:** Initiated immediately upon completion of `B-07`.
+- **Review Focus:**
+  1. Verify `OrderAlarmService` (Foreground Service) + `FirebaseMessagingService` handle **data-only** FCM payloads (`NEW_ORDER`, `CANCEL_ALARM`), use `pk_new_orders_alarm` channel with looping `shop_bell.ogg` (`USAGE_ALARM`), vibration, and `FullScreenIntent`.
+  2. Verify `com.paramkirana/order_alarm` `MethodChannel` safety, OEM battery/autostart guide coverage (Xiaomi, Oppo, Vivo, Realme, Samsung, OnePlus), and zero `READ_SMS` or unnecessary permissions.
+  3. Check `AGENTS.md` compliance: ARB i18n keys only (no hardcoded UI text), no PII/tokens in logs, no Dev A path edits.
+- **Exit Criteria:** Review findings resolved, `flutter analyze`, `flutter test`, and Kotlin unit tests pass before starting `B-08`.
+
 ### B-08: 3-Job Home Screen, Order Inbox & Fulfillment UI
 - **Paths:** `apps/owner-app/lib/features/orders/`
 - **Requirements:**
@@ -112,6 +122,14 @@
      - **"Mark Payment Received"** button with reminder to verify in owner's own UPI app/soundbox.
 - **Tests:** Widget tests covering Accept, Reject, Edit unavailable item total update, and Pickup vs Delivery status flows.
 
+### B-08-CR: Code Review — B-08 (3-Job Home Screen, Order Inbox & Fulfillment UI)
+- **Trigger:** Initiated immediately upon completion of `B-08`.
+- **Review Focus:**
+  1. Verify bottom nav stays strictly **Orders | Items | Share | More** (≥16 sp text, ≥48 dp touch targets, high contrast) and incoming order alert silences `OrderAlarmService` immediately on Accept/Reject.
+  2. Verify `409 ORDER_ALREADY_HANDLED` handling, item-unavailable editing allowed only while `ACCEPTED`, canonical status transitions, 1-tap Delivery Helper link sharing, and UPI verification reminder on "Mark Payment Received" (no payment collection).
+  3. Verify all user-facing strings use ARB i18n keys, ₹/IST formatting is consistent, and no PII is logged.
+- **Exit Criteria:** Review findings resolved, `flutter analyze` and `flutter test` pass before starting `B-09`.
+
 ### B-09: Items Management, Share Tab (QR Poster) & More Tab
 - **Paths:** `apps/owner-app/lib/features/items/`, `apps/owner-app/lib/features/share/`, `apps/owner-app/lib/features/more/`
 - **Requirements:**
@@ -119,6 +137,14 @@
   2. **Share Tab:** Store link (`paramkirana.in/<slug>`), 1-tap Share on WhatsApp with ready-made copy, on-device printable **QR Poster** PNG/PDF generator, and **Daily Summary** card.
   3. **More Tab:** Edit shop profile/hours/delivery/UPI/FSSAI, Keep Alerts Working (OEM guide), 1-tap Call Support, DPDP account/data controls.
 - **Tests:** Widget tests for keypad price edit (including MRP warning), offline stock toggle, and QR poster generation.
+
+### B-09-CR: Code Review — B-09 (Items Management, Share Tab & More Tab)
+- **Trigger:** Initiated immediately upon completion of `B-09`.
+- **Review Focus:**
+  1. Verify Items Tab uses local Drift search, queues offline stock/price mutations safely in `pending_mutations`, displays MRP warning when `pricePaise > mrpPaise`, and surfaces clear server error messaging on restricted-item rejection.
+  2. Verify Share Tab generates valid `paramkirana.in/<slug>` links and on-device QR Poster PNG/PDF without paid SaaS SDKs, and More Tab includes DPDP account/data controls and OEM alert guide link.
+  3. Verify ARB i18n keys only, Indian ₹ formatting, and zero PII/token logging.
+- **Exit Criteria:** Review findings resolved, `flutter analyze` and `flutter test` pass before starting `B-10`.
 
 ---
 
@@ -132,6 +158,14 @@
   3. Define clean Dart interfaces: `AgentRuntime`, `OnDeviceLlmEngine`, `SpeechInputEngine`, and `ModelManager` (with SHA-256 verification contract). Provide a working **Tier 0 Deterministic Rule Engine** + Mock LLM adapter for tests so the full agentic loop is testable today without bundling any heavy model weights (keep release APK **< 25 MB**!).
 - **Tests:** Unit tests verifying `DeviceCapabilityProfiler` tier classification (`2GB -> TIER_0`, `6GB arm64 API 33 -> TIER_1`, `8GB+ -> TIER_2`) and Tier 0 deterministic parsing (*"Tata salt 28 rupees"*, *"Nandini milk out of stock"*).
 
+### B-10-CR: Code Review — B-10 (Kotlin `:ai_engine` Isolated Process Stub & Device Capability Profiler)
+- **Trigger:** Initiated immediately upon completion of `B-10`.
+- **Review Focus:**
+  1. Verify `OnDeviceAiService` is declared with `android:process=":ai_engine"` in `AndroidManifest.xml` so an OOM crash can never impact the main process or `OrderAlarmService`.
+  2. Verify zero LLM/speech model weights are bundled in the APK (on-demand download + SHA-256 verification contract only), release APK stays **< 25 MB**, and no raw voice audio is uploaded to servers.
+  3. Verify `DeviceCapabilityProfiler` tier classification, Tier 0 rule engine unit tests, and clean Dart runtime interfaces.
+- **Exit Criteria:** Review findings resolved, `flutter analyze` and `flutter test` pass before starting `B-11`.
+
 ### B-11: Flutter AI Agent Orchestrator, Drift Grounding & ActionProposalCard UI (Flagged OFF)
 - **Paths:** `apps/owner-app/lib/features/ai_assistant/`
 - **Requirements (per Spec 04 Sections 4–6):**
@@ -142,3 +176,11 @@
   - Widget test: when `ai_assistant_enabled == false`, zero AI buttons/widgets exist in the widget tree.
   - Widget test (with flag overridden `true` in test): full flow *"Tata salt 28"* -> local Drift match -> `ActionProposalCard` displays `₹30 → ₹28` -> tapping Cancel makes 0 API calls -> tapping Confirm sends `confirmedByOwner: true` with idempotency key.
   - Check APK size build (`flutter build apk --release --split-per-abi`) stays **< 25 MB**.
+
+### B-11-CR: Code Review — B-11 (Flutter AI Agent Orchestrator, Drift Grounding & ActionProposalCard UI)
+- **Trigger:** Initiated immediately upon completion of `B-11`.
+- **Review Focus:**
+  1. Verify strict Two-Phase Commit: mutating tools never auto-execute, `ActionProposalCard` always shows Before → After diff + high-risk warning (>50% delta or >MRP), and Confirm sends `confirmedByOwner: true` + unique UUID `agentActionId`.
+  2. Verify ALL AI UI entry points are completely hidden when `effectiveFlags.ai_assistant_enabled == false`, no untrusted customer text enters owner AI prompts, and hard-blocked actions cannot be proposed.
+  3. Verify ARB i18n keys only, `flutter analyze` & `flutter test` pass, and release split APK size stays **< 25 MB**.
+- **Exit Criteria:** Review findings resolved and all checks green — Developer B stream ready for M3 sign-off.
