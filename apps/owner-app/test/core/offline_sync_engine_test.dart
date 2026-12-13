@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paramkirana_owner/core/db/database_connection.dart';
 import 'package:paramkirana_owner/core/db/owner_database.dart';
@@ -142,6 +144,10 @@ void main() {
 
       // Draining 2 seconds later sees item 1 still in backoff window -> nothing sent.
       nowUtc = nowUtc.add(const Duration(seconds: 2));
+      final backoffDrain = await engine.drainMutationQueue(storeId);
+      expect(backoffDrain.succeeded, 0);
+      expect(backoffDrain.retried, 0);
+      expect(api.itemPatches, hasLength(1));
       final pending = await db.listPendingMutations(storeId);
       expect(pending.first.retryCount, 1);
       expect(
@@ -157,6 +163,165 @@ void main() {
       expect(api.itemPatches[1].patch, {'pricePaise': 2700});
       expect(api.itemPatches[2].patch, {'pricePaise': 2600});
       expect(await db.listPendingMutations(storeId), isEmpty);
+    });
+
+    test('newer mutation queued during backoff never overtakes the older one',
+        () async {
+      const storeId = 'store-a';
+      await db.upsertStoreProductsFromServer(storeId, [
+        sampleStoreProduct(id: 'sp-1', storeId: storeId, pricePaise: 3000),
+      ]);
+
+      var attempts = 0;
+      api.onUpdateStoreItem = (id, patch) async {
+        attempts += 1;
+        if (attempts == 1) {
+          throw const OwnerApiException(
+            message: 'Temporary outage',
+            statusCode: 503,
+          );
+        }
+        return sampleStoreProduct(
+          id: id,
+          storeId: storeId,
+          pricePaise: patch['pricePaise'] as int,
+        );
+      };
+
+      // Mutation A fails transiently and enters its 5 s backoff window.
+      await engine.queuePriceUpdate(
+        storeId: storeId,
+        storeProductId: 'sp-1',
+        pricePaise: 2700,
+        attemptImmediateDrain: false,
+      );
+      await engine.drainMutationQueue(storeId);
+      expect(api.itemPatches, hasLength(1));
+
+      // Mutation B is queued AFTER A failed, so it has no nextRetryAt.
+      nowUtc = nowUtc.add(const Duration(seconds: 2));
+      await engine.queuePriceUpdate(
+        storeId: storeId,
+        storeProductId: 'sp-1',
+        pricePaise: 2600,
+        attemptImmediateDrain: false,
+      );
+
+      // B must wait behind A even though B itself is "due".
+      final blocked = await engine.drainMutationQueue(storeId);
+      expect(blocked.succeeded, 0);
+      expect(api.itemPatches, hasLength(1));
+
+      // After A's backoff: A then B, so the newest price wins on the server.
+      nowUtc = nowUtc.add(const Duration(seconds: 4));
+      final drained = await engine.drainMutationQueue(storeId);
+      expect(drained.succeeded, 2);
+      expect(api.itemPatches[1].patch, {'pricePaise': 2700});
+      expect(api.itemPatches[2].patch, {'pricePaise': 2600});
+
+      final product = await db.getStoreProductById(storeId, 'sp-1');
+      expect(product?.pricePaise, 2600);
+      expect(product?.hasPendingMutation, isFalse);
+    });
+
+    test('auto-sync arms a retry timer and drains when it fires while online',
+        () async {
+      const storeId = 'store-a';
+      final timers = <_FakeTimer>[];
+      engine = OfflineSyncEngine(
+        database: db,
+        api: api,
+        connectivity: connectivity,
+        clock: () => nowUtc,
+        timerFactory: (delay, callback) {
+          final timer = _FakeTimer(delay, callback);
+          timers.add(timer);
+          return timer;
+        },
+      );
+      engine.startAutoSync(storeId);
+
+      await db.upsertStoreProductsFromServer(storeId, [
+        sampleStoreProduct(id: 'sp-1', storeId: storeId, pricePaise: 3000),
+      ]);
+
+      var attempts = 0;
+      api.onUpdateStoreItem = (id, patch) async {
+        attempts += 1;
+        if (attempts == 1) {
+          throw const OwnerApiException(
+            message: 'Temporary outage',
+            statusCode: 503,
+          );
+        }
+        return sampleStoreProduct(
+          id: id,
+          storeId: storeId,
+          pricePaise: patch['pricePaise'] as int,
+        );
+      };
+
+      await engine.queuePriceUpdate(
+        storeId: storeId,
+        storeProductId: 'sp-1',
+        pricePaise: 2700,
+        attemptImmediateDrain: false,
+      );
+      await engine.drainMutationQueue(storeId);
+
+      // A timer is armed for the head mutation's backoff (5 s), with no
+      // connectivity change and no new edit needed.
+      final armed = timers.where((t) => t.isActive).toList();
+      expect(armed, hasLength(1));
+      expect(armed.single.delay, const Duration(seconds: 5));
+
+      // Firing the timer after the backoff window drains the queue.
+      nowUtc = nowUtc.add(const Duration(seconds: 5));
+      armed.single.fire();
+      for (var i = 0; i < 50; i++) {
+        if ((await db.listPendingMutations(storeId)).isEmpty) break;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+
+      expect(api.itemPatches, hasLength(2));
+      expect(await db.listPendingMutations(storeId), isEmpty);
+      expect(timers.where((t) => t.isActive), isEmpty);
+
+      // Stopping auto-sync cancels any armed timer.
+      await engine.stopAutoSync();
+      expect(timers.where((t) => t.isActive), isEmpty);
+    });
+
+    test('does not arm retry timers when auto-sync is not running', () async {
+      const storeId = 'store-a';
+      final timers = <_FakeTimer>[];
+      engine = OfflineSyncEngine(
+        database: db,
+        api: api,
+        connectivity: connectivity,
+        clock: () => nowUtc,
+        timerFactory: (delay, callback) {
+          final timer = _FakeTimer(delay, callback);
+          timers.add(timer);
+          return timer;
+        },
+      );
+      await db.upsertStoreProductsFromServer(storeId, [
+        sampleStoreProduct(id: 'sp-1', storeId: storeId),
+      ]);
+      api.onUpdateStoreItem = (id, patch) async {
+        throw const OwnerApiException(message: 'Outage', statusCode: 503);
+      };
+
+      await engine.queuePriceUpdate(
+        storeId: storeId,
+        storeProductId: 'sp-1',
+        pricePaise: 2700,
+        attemptImmediateDrain: false,
+      );
+      await engine.drainMutationQueue(storeId);
+
+      expect(timers, isEmpty);
     });
 
     test('marks non-retryable 422 mutation FAILED without stalling later items',
@@ -338,4 +503,28 @@ void main() {
       expect(await db.listOrdersToday('store-a'), isEmpty);
     });
   });
+}
+
+/// Deterministic [Timer] so retry scheduling can be asserted without waiting.
+class _FakeTimer implements Timer {
+  _FakeTimer(this.delay, this._callback);
+
+  final Duration delay;
+  final void Function() _callback;
+  bool _active = true;
+
+  void fire() {
+    if (!_active) return;
+    _active = false;
+    _callback();
+  }
+
+  @override
+  void cancel() => _active = false;
+
+  @override
+  bool get isActive => _active;
+
+  @override
+  int get tick => _active ? 0 : 1;
 }

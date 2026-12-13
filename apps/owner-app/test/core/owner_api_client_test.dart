@@ -158,6 +158,103 @@ void main() {
       expect(await tokenStorage.readSession(), isNull);
     });
 
+    test('keeps session when refresh fails with a network error', () async {
+      const initialSession = AuthSession(
+        accessToken: 'expired-access',
+        refreshToken: 'still-valid-refresh-token-1234',
+        deviceId: 'device-abc',
+        user: AuthUser(
+          id: 'owner-1',
+          role: 'OWNER',
+          phoneMasked: '98XXXX3210',
+          storeId: 'store-1',
+        ),
+      );
+      final tokenStorage = InMemoryTokenStorage(initialSession: initialSession);
+
+      var expiredCallbackCount = 0;
+      final mainDio = Dio(BaseOptions(baseUrl: 'https://api.test'));
+      final refreshDio = Dio(BaseOptions(baseUrl: 'https://api.test'));
+
+      refreshDio.httpClientAdapter = _MockHttpAdapter((options) async {
+        throw DioException(
+          requestOptions: options,
+          type: DioExceptionType.connectionError,
+          error: 'Network is unreachable',
+        );
+      });
+      mainDio.httpClientAdapter = _MockHttpAdapter((options) async {
+        return _jsonResponse({'message': 'Unauthorized'}, 401);
+      });
+
+      final client = OwnerApiClient(
+        tokenStorage: tokenStorage,
+        dio: mainDio,
+        refreshDio: refreshDio,
+        onSessionExpired: () => expiredCallbackCount += 1,
+      );
+
+      await expectLater(
+        client.listStoreItems(),
+        throwsA(
+          isA<OwnerApiException>()
+              .having((e) => e.isNetworkError, 'isNetworkError', isTrue)
+              .having((e) => e.isRetryable, 'isRetryable', isTrue),
+        ),
+      );
+
+      expect(expiredCallbackCount, 0);
+      final session = await tokenStorage.readSession();
+      expect(session?.refreshToken, 'still-valid-refresh-token-1234');
+      expect(session?.user.storeId, 'store-1');
+    });
+
+    test('keeps session when refresh endpoint returns 503', () async {
+      final tokenStorage = InMemoryTokenStorage(
+        initialSession: const AuthSession(
+          accessToken: 'expired-access',
+          refreshToken: 'still-valid-refresh-token-5678',
+          deviceId: 'device-abc',
+          user: AuthUser(
+            id: 'owner-1',
+            role: 'OWNER',
+            phoneMasked: '98XXXX3210',
+            storeId: 'store-1',
+          ),
+        ),
+      );
+
+      var expiredCallbackCount = 0;
+      final mainDio = Dio(BaseOptions(baseUrl: 'https://api.test'));
+      final refreshDio = Dio(BaseOptions(baseUrl: 'https://api.test'));
+
+      refreshDio.httpClientAdapter = _MockHttpAdapter((options) async {
+        return _jsonResponse({'message': 'Service unavailable'}, 503);
+      });
+      mainDio.httpClientAdapter = _MockHttpAdapter((options) async {
+        return _jsonResponse({'message': 'Unauthorized'}, 401);
+      });
+
+      final client = OwnerApiClient(
+        tokenStorage: tokenStorage,
+        dio: mainDio,
+        refreshDio: refreshDio,
+        onSessionExpired: () => expiredCallbackCount += 1,
+      );
+
+      await expectLater(
+        client.listStoreItems(),
+        throwsA(
+          isA<OwnerApiException>()
+              .having((e) => e.statusCode, 'status', 503)
+              .having((e) => e.isRetryable, 'isRetryable', isTrue),
+        ),
+      );
+
+      expect(expiredCallbackCount, 0);
+      expect(await tokenStorage.readSession(), isNotNull);
+    });
+
     test('createStore persists upgraded OWNER JWT and storeId in TokenStorage',
         () async {
       final tokenStorage = InMemoryTokenStorage(
