@@ -7,6 +7,7 @@ import { isDevToolsEnabled } from './common/env-security';
 import { DevSimulatorController } from './dev-tools/dev-simulator.controller';
 import { RealtimeGateway } from './events/realtime.gateway';
 import { HealthController } from './health/health.controller';
+import { AgentGatewayModule } from './modules/agent-gateway/agent-gateway.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
 import { OwnerAuthModule } from './modules/owner-auth/owner-auth.module';
 import { OwnerCatalogModule } from './modules/owner-catalog/owner-catalog.module';
@@ -25,6 +26,7 @@ const devToolsEnabled = isDevToolsEnabled();
     OwnerCatalogModule,
     OwnerOrdersModule,
     AlertsModule,
+    AgentGatewayModule,
   ],
   controllers: [
     HealthController,
