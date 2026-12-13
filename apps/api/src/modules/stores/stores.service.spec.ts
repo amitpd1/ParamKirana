@@ -260,6 +260,9 @@ describe('B-01 OwnerAuthService & StoresService (unit)', () => {
 });
 
 const hasDb = Boolean(process.env['DATABASE_URL']);
+if (process.env['CI'] === 'true' && !hasDb) {
+  throw new Error('DATABASE_URL must be set in CI to run B-01 live RLS isolation tests.');
+}
 
 describe.skipIf(!hasDb)('B-01 Live PostgreSQL Integration & Cross-Store RLS Isolation', () => {
   const prisma = new PrismaService();

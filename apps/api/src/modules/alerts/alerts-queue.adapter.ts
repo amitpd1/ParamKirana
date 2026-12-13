@@ -12,8 +12,15 @@ export const ALERT_QUEUE_ADAPTER = Symbol('ALERT_QUEUE_ADAPTER');
 
 export type EscalationJobProcessor = (payload: unknown) => Promise<void>;
 
+export interface EscalationBulkEntry {
+  payload: EscalationJobPayload;
+  delayMs: number;
+}
+
 export interface AlertQueueAdapter {
   enqueueStep(payload: EscalationJobPayload, delayMs: number): Promise<void>;
+  enqueueStepsBulk(entries: ReadonlyArray<EscalationBulkEntry>): Promise<void>;
+  hasPendingOrderJobs(orderId: string): Promise<boolean>;
   cancelOrderJobs(orderId: string): Promise<number>;
   registerProcessor(processor: EscalationJobProcessor): void;
   close(): Promise<void>;
@@ -60,6 +67,9 @@ export class BullMqAlertQueueAdapter implements AlertQueueAdapter, OnModuleDestr
         removeOnFail: 500,
       },
     });
+    this.queue.on('error', (err) => {
+      appLogger.error({ err: err.message }, 'Order alerts BullMQ queue error');
+    });
   }
 
   async enqueueStep(payload: EscalationJobPayload, delayMs: number): Promise<void> {
@@ -72,6 +82,42 @@ export class BullMqAlertQueueAdapter implements AlertQueueAdapter, OnModuleDestr
       jobId,
       delay: Math.max(0, delayMs),
     });
+  }
+
+  async enqueueStepsBulk(entries: ReadonlyArray<EscalationBulkEntry>): Promise<void> {
+    if (!this.queue || entries.length === 0) {
+      return;
+    }
+
+    await this.queue.addBulk(
+      entries.map(({ payload, delayMs }) => ({
+        name: `step-${payload.step}`,
+        data: payload,
+        opts: {
+          jobId: escalationJobId(payload.orderId, payload.step),
+          delay: Math.max(0, delayMs),
+        },
+      })),
+    );
+  }
+
+  async hasPendingOrderJobs(orderId: string): Promise<boolean> {
+    if (!this.queue) {
+      return false;
+    }
+
+    const activeStates = new Set(['delayed', 'waiting', 'active', 'prioritized', 'waiting-children']);
+    for (const step of ESCALATION_STEPS) {
+      const job = await this.queue.getJob(escalationJobId(orderId, step));
+      if (!job) {
+        continue;
+      }
+      const state = await job.getState();
+      if (activeStates.has(state)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   async cancelOrderJobs(orderId: string): Promise<number> {
@@ -126,6 +172,9 @@ export class BullMqAlertQueueAdapter implements AlertQueueAdapter, OnModuleDestr
         },
         'Order escalation job failed',
       );
+    });
+    this.worker.on('error', (err) => {
+      appLogger.error({ err: err.message }, 'Order alerts BullMQ worker error');
     });
   }
 

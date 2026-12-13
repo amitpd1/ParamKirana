@@ -3,13 +3,16 @@ import {
   ConnectedSocket,
   MessageBody,
   OnGatewayConnection,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
+import { JoinOrderRoomSchema } from '@paramkirana/shared';
 import type { Server, Socket } from 'socket.io';
-import { JwtTokenService } from '../common/auth/jwt.service';
+import { type AccessTokenPayload, JwtTokenService } from '../common/auth/jwt.service';
 import { appLogger } from '../common/logger';
+import { PrismaService } from '../common/prisma.service';
 import {
   DOMAIN_EVENTS,
   type OrderItemsUpdatedEvent,
@@ -19,41 +22,148 @@ import {
 } from './domain-events';
 
 @WebSocketGateway({ namespace: '/realtime', cors: { origin: true, credentials: true } })
-export class RealtimeGateway implements OnGatewayConnection {
+export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   @WebSocketServer()
   server!: Server;
 
-  constructor(private readonly jwtService: JwtTokenService) {}
+  constructor(
+    private readonly jwtService: JwtTokenService,
+    private readonly prisma: PrismaService,
+  ) {}
 
-  async handleConnection(client: Socket): Promise<void> {
-    const token = client.handshake.auth?.['token'];
-    if (typeof token !== 'string') {
-      client.disconnect(true);
+  afterInit(server: Server): void {
+    if (typeof server?.use !== 'function') {
       return;
     }
 
-    try {
-      const user = await this.jwtService.verifyAccessToken(token);
-      client.data = { user };
-      if (user.storeId && (user.role === 'OWNER' || user.role === 'STAFF')) {
-        await client.join(`store:${user.storeId}`);
+    server.use((socket, next) => {
+      void this.authenticateHandshake(socket)
+        .then((user) => {
+          if (!user) {
+            appLogger.warn({ socketId: socket.id }, 'Rejected unauthenticated socket handshake');
+            next(new Error('UNAUTHORIZED'));
+            return;
+          }
+          socket.data = { ...(socket.data as Record<string, unknown>), user };
+          next();
+        })
+        .catch(() => {
+          appLogger.warn({ socketId: socket.id }, 'Rejected unauthenticated socket handshake');
+          next(new Error('UNAUTHORIZED'));
+        });
+    });
+  }
+
+  async handleConnection(client: Socket): Promise<void> {
+    let user = this.getAuthenticatedUser(client);
+    if (!user) {
+      user = await this.authenticateHandshake(client);
+      if (!user) {
+        appLogger.warn({ socketId: client.id }, 'Rejected unauthenticated socket connection');
+        client.disconnect(true);
+        return;
       }
-    } catch {
-      appLogger.warn({ socketId: client.id }, 'Rejected unauthenticated socket connection');
-      client.disconnect(true);
+      client.data = { ...(client.data as Record<string, unknown>), user };
+    }
+
+    if (user.storeId && (user.role === 'OWNER' || user.role === 'STAFF')) {
+      await client.join(`store:${user.storeId}`);
     }
   }
 
   @SubscribeMessage('join.order')
   async handleJoinOrder(
     @ConnectedSocket() client: Socket,
-    @MessageBody() body: { orderId?: string },
+    @MessageBody() body: unknown,
   ): Promise<{ joined: boolean }> {
-    if (typeof body?.orderId === 'string' && body.orderId.length > 0) {
-      await client.join(`order:${body.orderId}`);
-      return { joined: true };
+    const user = this.getAuthenticatedUser(client);
+    if (!user) {
+      appLogger.warn({ socketId: client.id }, 'Rejected join.order from unauthenticated socket');
+      return { joined: false };
     }
-    return { joined: false };
+
+    const parsed = JoinOrderRoomSchema.safeParse(body);
+    if (!parsed.success) {
+      return { joined: false };
+    }
+
+    const { orderId } = parsed.data;
+    const authorized = await this.canAccessOrder(user, orderId);
+    if (!authorized) {
+      appLogger.warn(
+        { socketId: client.id, userId: user.sub, role: user.role, orderId },
+        'Rejected unauthorized join.order room subscription',
+      );
+      return { joined: false };
+    }
+
+    await client.join(`order:${orderId}`);
+    return { joined: true };
+  }
+
+  private async authenticateHandshake(client: Socket): Promise<AccessTokenPayload | null> {
+    const token = client.handshake?.auth?.['token'];
+    if (typeof token !== 'string' || token.length === 0) {
+      return null;
+    }
+
+    try {
+      return await this.jwtService.verifyAccessToken(token);
+    } catch {
+      return null;
+    }
+  }
+
+  private getAuthenticatedUser(client: Socket): AccessTokenPayload | null {
+    const data = client.data as Record<string, unknown> | undefined;
+    const candidate = data?.['user'];
+    if (
+      typeof candidate === 'object' &&
+      candidate !== null &&
+      typeof (candidate as Record<string, unknown>)['sub'] === 'string' &&
+      typeof (candidate as Record<string, unknown>)['role'] === 'string' &&
+      typeof (candidate as Record<string, unknown>)['deviceId'] === 'string'
+    ) {
+      return candidate as AccessTokenPayload;
+    }
+    return null;
+  }
+
+  private async canAccessOrder(user: AccessTokenPayload, orderId: string): Promise<boolean> {
+    if (user.role === 'OWNER' || user.role === 'STAFF') {
+      if (!user.storeId) {
+        return false;
+      }
+      const order = await this.prisma.withStore(user.storeId, (tx) =>
+        tx.order.findFirst({
+          where: { id: orderId, storeId: user.storeId },
+          select: { id: true },
+        }),
+      );
+      return order !== null;
+    }
+
+    if (user.role === 'CUSTOMER') {
+      const order = await this.prisma.withSystem((tx) =>
+        tx.order.findFirst({
+          where: { id: orderId, customerUserId: user.sub },
+          select: { id: true },
+        }),
+      );
+      return order !== null;
+    }
+
+    if (user.role === 'ADMIN') {
+      const order = await this.prisma.withSystem((tx) =>
+        tx.order.findFirst({
+          where: { id: orderId },
+          select: { id: true },
+        }),
+      );
+      return order !== null;
+    }
+
+    return false;
   }
 
   @OnEvent(DOMAIN_EVENTS.ORDER_PLACED)

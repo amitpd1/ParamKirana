@@ -31,6 +31,7 @@ describe('B-02 OwnerCatalogService (unit)', () => {
     const categoryId = randomUUID();
 
     const createdPayloads: Array<Record<string, unknown>> = [];
+    const createdRows: Array<Record<string, unknown>> = [];
     const mockTx = {
       masterProduct: {
         findMany: vi.fn().mockResolvedValue([
@@ -70,11 +71,29 @@ describe('B-02 OwnerCatalogService (unit)', () => {
         ]),
       },
       storeProduct: {
-        findMany: vi.fn().mockResolvedValue([{ masterProductId: mpExistingId }]),
-        create: vi.fn().mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
-          createdPayloads.push(data);
-          return { id: randomUUID(), ...data };
-        }),
+        findMany: vi
+          .fn()
+          .mockResolvedValueOnce([{ masterProductId: mpExistingId }])
+          .mockImplementationOnce(async () => createdRows),
+        createMany: vi
+          .fn()
+          .mockImplementation(
+            async ({
+              data,
+              skipDuplicates,
+            }: {
+              data: Array<Record<string, unknown>>;
+              skipDuplicates?: boolean;
+            }) => {
+              expect(skipDuplicates).toBe(true);
+              for (const row of data) {
+                createdPayloads.push(row);
+                createdRows.push({ id: randomUUID(), ...row });
+              }
+              return { count: data.length };
+            },
+          ),
+        create: vi.fn(),
       },
       auditLog: {
         create: vi.fn().mockResolvedValue({ id: randomUUID() }),
@@ -97,6 +116,8 @@ describe('B-02 OwnerCatalogService (unit)', () => {
 
     const result = await service.bulkAddFromMaster(ownerUser, input);
 
+    expect(mockTx.storeProduct.createMany).toHaveBeenCalledTimes(1);
+    expect(mockTx.storeProduct.create).not.toHaveBeenCalled();
     expect(result.addedCount).toBe(2);
     expect(result.skippedCount).toBe(1);
     expect(result.warnings).toEqual([]);
@@ -115,6 +136,57 @@ describe('B-02 OwnerCatalogService (unit)', () => {
       weightStepsGrams: [250, 500, 1000],
     });
     expect(mockTx.auditLog.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('handles concurrent duplicate bulkAddFromMaster gracefully via skipDuplicates without throwing', async () => {
+    const mpId = randomUUID();
+    const categoryId = randomUUID();
+    const mockTx = {
+      masterProduct: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: mpId,
+            categoryId,
+            nameEn: 'Amul Butter 100g',
+            mrpPaise: 6_000,
+            unitType: 'PACKED',
+            status: 'ACTIVE',
+            isRestricted: false,
+            synonyms: [],
+            category: { id: categoryId, slug: 'dairy', isRestricted: false },
+          },
+        ]),
+      },
+      storeProduct: {
+        findMany: vi.fn().mockResolvedValueOnce([]),
+        // Simulate another concurrent request inserting the row first (ON CONFLICT DO NOTHING -> count: 0)
+        createMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      auditLog: {
+        create: vi.fn(),
+      },
+    };
+
+    const mockPrisma = {
+      withStore: async <T>(_sid: string, fn: (tx: unknown) => Promise<T>) => fn(mockTx),
+    } as unknown as PrismaService;
+
+    const service = new OwnerCatalogService(mockPrisma);
+    const result = await service.bulkAddFromMaster(
+      ownerUser,
+      BulkAddCatalogSchema.parse({
+        defaultDiscountPercent: 0,
+        items: [{ masterProductId: mpId }],
+      }),
+    );
+
+    expect(mockTx.storeProduct.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({ skipDuplicates: true }),
+    );
+    expect(result.addedCount).toBe(0);
+    expect(result.skippedCount).toBe(1);
+    expect(result.items).toEqual([]);
+    expect(mockTx.auditLog.create).not.toHaveBeenCalled();
   });
 
   it('passes updatedSince delta filter and ascending sort for Drift offline sync', async () => {
@@ -301,6 +373,9 @@ describe('B-02 OwnerCatalogService (unit)', () => {
 
 // Live PostgreSQL + RLS cross-store isolation test (runs in CI where DATABASE_URL is set)
 const hasDb = Boolean(process.env['DATABASE_URL']);
+if (process.env['CI'] === 'true' && !hasDb) {
+  throw new Error('DATABASE_URL must be set in CI to run B-02 live RLS isolation tests.');
+}
 
 describe.skipIf(!hasDb)('B-02 OwnerCatalogService (live Postgres & RLS isolation)', () => {
   const prisma = new PrismaService();

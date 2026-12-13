@@ -1080,6 +1080,9 @@ describe('B-05 AgentGatewayController HTTP auth, roles, and kill switch', () => 
 
 // Live PostgreSQL RLS cross-store isolation + AuditLog idempotency test (runs in CI where DATABASE_URL is set)
 const hasDb = Boolean(process.env['DATABASE_URL']);
+if (process.env['CI'] === 'true' && !hasDb) {
+  throw new Error('DATABASE_URL must be set in CI to run B-05 live RLS isolation tests.');
+}
 
 describe.skipIf(!hasDb)('B-05 AgentGatewayService (live Postgres & RLS isolation)', () => {
   const prisma = new PrismaService();

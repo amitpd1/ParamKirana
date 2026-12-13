@@ -1,5 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalPassThroughEnv": ["DATABASE_MIGRATION_URL"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -12,7 +13,15 @@
       "dependsOn": ["^build"]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "env": [
+        "CI",
+        "DATABASE_URL",
+        "VALKEY_URL",
+        "JWT_SECRET",
+        "SKIP_DB_CONNECT",
+        "SKIP_QUEUE_CONNECT"
+      ]
     },
     "dev": {
       "cache": false,

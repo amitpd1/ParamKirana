@@ -9,6 +9,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 const hasLiveDb = Boolean(process.env['DATABASE_URL']);
+if (process.env['CI'] === 'true' && !hasLiveDb) {
+  throw new Error(
+    'DATABASE_URL must be set in CI so PostgreSQL RLS isolation tests cannot be silently skipped.',
+  );
+}
 
 describe.skipIf(!hasLiveDb)('PostgreSQL Row-Level Security (Cross-Store Isolation)', () => {
   const appPrisma = createPrismaClient(process.env['DATABASE_URL']);
@@ -93,5 +98,23 @@ describe('RLS helper input validation & SQL splitting', () => {
     expect(statements[0]).toContain('CREATE EXTENSION IF NOT EXISTS pg_trgm');
     expect(statements.some((s) => s.startsWith('DO $$'))).toBe(true);
     expect(statements[statements.length - 1]).toContain('CREATE POLICY tenant_isolation_policy ON audit_logs');
+  });
+
+  it('passes DATABASE_URL and CI through turbo.json test env so CI runs live RLS suites', () => {
+    const turboConfig = JSON.parse(
+      readFileSync(resolve(__dirname, '../../../turbo.json'), 'utf-8'),
+    ) as {
+      globalEnv?: string[];
+      globalPassThroughEnv?: string[];
+      tasks?: { test?: { env?: string[]; passThroughEnv?: string[] } };
+    };
+    const testEnv = new Set<string>([
+      ...(turboConfig.globalEnv ?? []),
+      ...(turboConfig.globalPassThroughEnv ?? []),
+      ...(turboConfig.tasks?.test?.env ?? []),
+      ...(turboConfig.tasks?.test?.passThroughEnv ?? []),
+    ]);
+    expect(testEnv.has('DATABASE_URL')).toBe(true);
+    expect(testEnv.has('CI')).toBe(true);
   });
 });

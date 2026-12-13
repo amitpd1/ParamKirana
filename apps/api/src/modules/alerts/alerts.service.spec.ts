@@ -34,6 +34,7 @@ class VirtualClockAlertQueue implements AlertQueueAdapter {
   private nowMs = 0;
   private jobs = new Map<string, ScheduledJob>();
   private processor: EscalationJobProcessor | null = null;
+  public bulkCalls = 0;
 
   async enqueueStep(payload: EscalationJobPayload, delayMs: number): Promise<void> {
     const jobId = escalationJobId(payload.orderId, payload.step);
@@ -42,6 +43,24 @@ class VirtualClockAlertQueue implements AlertQueueAdapter {
       payload,
       runAtMs: this.nowMs + delayMs,
     });
+  }
+
+  async enqueueStepsBulk(
+    entries: ReadonlyArray<{ payload: EscalationJobPayload; delayMs: number }>,
+  ): Promise<void> {
+    this.bulkCalls += 1;
+    for (const entry of entries) {
+      await this.enqueueStep(entry.payload, entry.delayMs);
+    }
+  }
+
+  async hasPendingOrderJobs(orderId: string): Promise<boolean> {
+    for (const job of this.jobs.values()) {
+      if (job.payload.orderId === orderId) {
+        return true;
+      }
+    }
+    return false;
   }
 
   async cancelOrderJobs(orderId: string): Promise<number> {
@@ -122,6 +141,7 @@ function createAlertsTestHarness(options?: {
         status: currentStatus,
         totalPaise: 32_500,
       })),
+      findMany: vi.fn().mockResolvedValue([]),
       updateMany: vi.fn().mockImplementation(async ({ where, data }) => {
         if (where.status === currentStatus) {
           currentStatus = data.status as OrderStatus;
@@ -137,6 +157,12 @@ function createAlertsTestHarness(options?: {
       }),
     },
     messageLog: {
+      findMany: vi.fn().mockImplementation(async () =>
+        messageLogs.map((l) => ({
+          templateKey: l['templateKey'],
+          channel: l['channel'],
+        })),
+      ),
       create: vi.fn().mockImplementation(async ({ data }) => {
         messageLogs.push(data as Record<string, unknown>);
         return { id: randomUUID() };
@@ -219,6 +245,7 @@ function createAlertsTestHarness(options?: {
     orderPlacedEvent,
     service,
     queue,
+    mockTx,
     eventEmitter,
     fcmProvider,
     whatsAppProvider,
@@ -379,5 +406,103 @@ describe('B-04 Order Alert & Escalation Ladder Engine', () => {
     expect(h.queue.getScheduledJobs().map((j) => j.runAtMs)).toEqual([
       0, 30_000, 75_000, 135_000, 240_000,
     ]);
+    expect(h.queue.bulkCalls).toBe(1);
+  });
+
+  it('still emits ORDER_STATUS_CHANGED after auto-decline even if CANCEL_ALARM FCM or MessageLog throws', async () => {
+    const h = createAlertsTestHarness({ whatsappOptIn: true });
+    const statusEmitSpy = vi.spyOn(h.eventEmitter, 'emit');
+    h.fcmProvider.sendHighPriorityData.mockRejectedValueOnce(new Error('FCM network timeout'));
+
+    const res = await h.service.processEscalationJob({
+      orderId: h.orderId,
+      storeId: h.storeId,
+      orderNumber: h.orderPlacedEvent.orderNumber,
+      totalPaise: h.orderPlacedEvent.totalPaise,
+      step: 4,
+    });
+
+    expect(res).toEqual({ executed: true, step: 4, action: 'AUTO_DECLINED' });
+    expect(h.getStatus()).toBe('DECLINED_TIMEOUT');
+    expect(statusEmitSpy).toHaveBeenCalledWith(
+      DOMAIN_EVENTS.ORDER_STATUS_CHANGED,
+      expect.objectContaining({
+        orderId: h.orderId,
+        previousStatus: 'PLACED',
+        status: 'DECLINED_TIMEOUT',
+      }),
+    );
+
+    // Also verify resilience when MessageLog creation throws
+    const h2 = createAlertsTestHarness({ whatsappOptIn: true });
+    const statusEmitSpy2 = vi.spyOn(h2.eventEmitter, 'emit');
+    h2.mockTx.messageLog.create.mockRejectedValueOnce(new Error('Transient DB blip'));
+
+    const res2 = await h2.service.processEscalationJob({
+      orderId: h2.orderId,
+      storeId: h2.storeId,
+      orderNumber: h2.orderPlacedEvent.orderNumber,
+      totalPaise: h2.orderPlacedEvent.totalPaise,
+      step: 4,
+    });
+
+    expect(res2).toEqual({ executed: true, step: 4, action: 'AUTO_DECLINED' });
+    expect(h2.getStatus()).toBe('DECLINED_TIMEOUT');
+    expect(statusEmitSpy2).toHaveBeenCalledWith(
+      DOMAIN_EVENTS.ORDER_STATUS_CHANGED,
+      expect.objectContaining({
+        orderId: h2.orderId,
+        status: 'DECLINED_TIMEOUT',
+      }),
+    );
+  });
+
+  it('reconciles orphaned PLACED orders that missed initial queue scheduling and auto-declines overdue ones', async () => {
+    const h = createAlertsTestHarness({ whatsappOptIn: true });
+    const now = new Date('2026-12-13T10:05:00.000Z');
+    const placed30sAgo = new Date(now.getTime() - 30_000);
+
+    // Orphaned PLACED order with zero jobs in queue (e.g. Valkey outage during checkout)
+    h.mockTx.order.findMany.mockResolvedValueOnce([
+      {
+        id: h.orderId,
+        storeId: h.storeId,
+        orderNumber: h.orderPlacedEvent.orderNumber,
+        totalPaise: h.orderPlacedEvent.totalPaise,
+        placedAt: placed30sAgo,
+        store: { city: 'Bengaluru' },
+      },
+    ]);
+
+    const summary1 = await h.service.reconcileOrphanedPlacedOrders(now);
+    expect(summary1).toEqual({ scanned: 1, rescheduled: 1, autoDeclined: 0 });
+    expect(h.queue.bulkCalls).toBe(1);
+    // Delays adjusted for 30s elapsed: [0, 30s, 90s, 150s, 270s]
+    expect(h.queue.getScheduledJobs().map((j) => j.runAtMs)).toEqual([
+      0, 30_000, 90_000, 150_000, 270_000,
+    ]);
+
+    // If order is already past the 5-minute timeout, sweeper auto-declines directly even if queue is empty
+    const h2 = createAlertsTestHarness({ whatsappOptIn: true });
+    const statusEmitSpy2 = vi.spyOn(h2.eventEmitter, 'emit');
+    const placed6mAgo = new Date(now.getTime() - 360_000);
+    h2.mockTx.order.findMany.mockResolvedValueOnce([
+      {
+        id: h2.orderId,
+        storeId: h2.storeId,
+        orderNumber: h2.orderPlacedEvent.orderNumber,
+        totalPaise: h2.orderPlacedEvent.totalPaise,
+        placedAt: placed6mAgo,
+        store: { city: 'Bengaluru' },
+      },
+    ]);
+
+    const summary2 = await h2.service.reconcileOrphanedPlacedOrders(now);
+    expect(summary2).toEqual({ scanned: 1, rescheduled: 0, autoDeclined: 1 });
+    expect(h2.getStatus()).toBe('DECLINED_TIMEOUT');
+    expect(statusEmitSpy2).toHaveBeenCalledWith(
+      DOMAIN_EVENTS.ORDER_STATUS_CHANGED,
+      expect.objectContaining({ orderId: h2.orderId, status: 'DECLINED_TIMEOUT' }),
+    );
   });
 });
