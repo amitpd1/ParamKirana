@@ -404,7 +404,7 @@ describe.skipIf(!hasDb)('B-02 OwnerCatalogService (live Postgres & RLS isolation
         await tx.user.deleteMany({ where: { id: { in: createdUserIds } } });
       }
     });
-    await prisma.$disconnect();
+    await prisma.client.$disconnect();
   });
 
   it('enforces cross-store RLS isolation on catalog reads/updates and supports updatedSince delta sync', async () => {

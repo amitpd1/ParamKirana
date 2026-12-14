@@ -650,7 +650,7 @@ describe.skipIf(!hasDb)('B-03 OwnerOrdersService (live Postgres, concurrency & R
         await tx.user.deleteMany({ where: { id: { in: createdUserIds } } });
       }
     });
-    await prisma.$disconnect();
+    await prisma.client.$disconnect();
   });
 
   it('passes real DB accept race, full delivery lifecycle, single-use helper link, and cross-store RLS isolation', async () => {

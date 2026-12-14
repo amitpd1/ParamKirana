@@ -1114,7 +1114,7 @@ describe.skipIf(!hasDb)('B-05 AgentGatewayService (live Postgres & RLS isolation
       }
     });
     await rateLimiter.close();
-    await prisma.$disconnect();
+    await prisma.client.$disconnect();
   });
 
   it('enforces real Postgres RLS so Store A owner cannot mutate Store B item via agent gateway', async () => {
@@ -1159,6 +1159,7 @@ describe.skipIf(!hasDb)('B-05 AgentGatewayService (live Postgres & RLS isolation
         data: {
           slug: `agent-cat-${suffix}`,
           nameEn: 'Agent Test Staples',
+          nameKn: 'ದಿನಸಿ',
         },
       });
       createdCategoryIds.push(category.id);
