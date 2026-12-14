@@ -11,10 +11,13 @@ import 'core/feature_flags.dart';
 import 'core/providers/app_providers.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/items/items_tab_view.dart';
+import 'features/more/more_tab_view.dart';
 import 'features/onboarding/onboarding_wizard_screen.dart';
 import 'features/orders/incoming_order_alert_overlay.dart';
 import 'features/orders/order_detail_screen.dart';
 import 'features/orders/orders_inbox_view.dart';
+import 'features/share/share_tab_view.dart';
 
 export 'core/providers/app_providers.dart' show featureFlagsProvider;
 
@@ -245,44 +248,9 @@ class _OwnerHomeShellState extends ConsumerState<OwnerHomeShell> {
               index: _selectedIndex,
               children: [
                 OrdersInboxView(onOpenOrder: _openOrderDetail),
-                Center(child: Text(l10n.itemsTabTitle)),
-                Center(child: Text(l10n.shareTabTitle)),
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(l10n.moreTabTitle),
-                        const SizedBox(height: 16),
-                        FilledButton.tonalIcon(
-                          key: const Key('more_keep_alerts_working_button'),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(240, 52),
-                          ),
-                          onPressed: _openBatteryGuide,
-                          icon: const Icon(Icons.notifications_active),
-                          label: Text(l10n.alertsGuideTitle),
-                        ),
-                        const SizedBox(height: 12),
-                        OutlinedButton(
-                          key: const Key('more_logout_button'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(240, 48),
-                          ),
-                          onPressed: () {
-                            unawaited(
-                              ref
-                                  .read(authControllerProvider.notifier)
-                                  .logout(),
-                            );
-                          },
-                          child: Text(l10n.moreLogoutButton),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                const ItemsTabView(),
+                const ShareTabView(),
+                MoreTabView(onOpenBatteryGuide: _openBatteryGuide),
               ],
             ),
           ),

@@ -266,29 +266,42 @@ class AuthController extends StateNotifier<AuthState> {
       return false;
     }
     final nextOpen = !overview.store.isOpenNow;
+    final err = await updateStoreProfile({'isOpenNow': nextOpen});
+    return err == null;
+  }
+
+  /// Updates shop profile fields (`PATCH /api/v1/owner/store`).
+  /// Returns `null` on success or an error message on failure.
+  Future<String?> updateStoreProfile(Map<String, dynamic> patch) async {
+    final overview = state.storeOverview;
+    if (overview == null) {
+      return 'Shop profile is not loaded yet.';
+    }
     state = state.copyWith(isBusy: true, clearError: true);
     try {
-      final updatedStore = await _api.updateOwnerStore({
-        'isOpenNow': nextOpen,
-      });
-      if (!mounted) return true;
+      final updatedStore = await _api.updateOwnerStore(patch);
+      if (!mounted) return null;
       state = state.copyWith(
         isBusy: false,
         storeOverview: overview.copyWith(store: updatedStore),
       );
-      return true;
+      return null;
     } on OwnerApiException catch (err) {
-      if (!mounted) return false;
+      if (!mounted) return err.message;
       state = state.copyWith(isBusy: false, errorMessage: err.message);
-      return false;
+      return err.message;
     } catch (_) {
-      if (!mounted) return false;
-      state = state.copyWith(
-        isBusy: false,
-        errorMessage: 'Could not update shop open status. Please try again.',
-      );
-      return false;
+      const msg = 'Could not update shop settings. Please try again.';
+      if (!mounted) return msg;
+      state = state.copyWith(isBusy: false, errorMessage: msg);
+      return msg;
     }
+  }
+
+  Future<void> refreshStoreOverview() async {
+    final storeId = state.storeOverview?.store.id ?? state.session?.user.storeId;
+    if (storeId == null || storeId.isEmpty) return;
+    await _loadStoreOverviewSilently(storeId);
   }
 
   Future<void> logout() async {

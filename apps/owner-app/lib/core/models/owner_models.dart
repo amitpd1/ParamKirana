@@ -605,6 +605,7 @@ class StoreProductDto {
     this.imageUrl,
     this.categoryNameEn,
     this.categoryNameKn,
+    this.hasPendingMutation = false,
   });
 
   final String id;
@@ -626,6 +627,11 @@ class StoreProductDto {
   final bool isFeatured;
   final String reviewStatus;
   final DateTime updatedAt;
+  final bool hasPendingMutation;
+
+  bool get isLoose => unitType == 'LOOSE_WEIGHT' || unitType == 'LOOSE_VOLUME';
+  bool get isPendingReview => reviewStatus == 'PENDING_REVIEW';
+  bool get priceExceedsMrp => mrpPaise > 0 && pricePaise > mrpPaise;
 
   factory StoreProductDto.fromJson(Map<String, dynamic> json) {
     final master = json['masterProduct'] as Map<String, dynamic>?;
@@ -1058,6 +1064,61 @@ class OwnerOrderDto {
       completedAt:
           DateTime.tryParse(json['completedAt'] as String? ?? '')?.toUtc(),
       hasActiveDeliveryLink: json['hasActiveDeliveryLink'] == true,
+    );
+  }
+}
+
+class CreateCustomItemRequest {
+  const CreateCustomItemRequest({
+    required this.nameEn,
+    required this.categoryId,
+    required this.pricePaise,
+    this.nameKn,
+    this.mrpPaise,
+    this.unitType = 'PACKED',
+    this.weightStepsGrams,
+    this.imageUrl,
+  });
+
+  final String nameEn;
+  final String? nameKn;
+  final String categoryId;
+  final int pricePaise;
+  final int? mrpPaise;
+  final String unitType;
+  final List<int>? weightStepsGrams;
+  final String? imageUrl;
+
+  Map<String, dynamic> toJson() {
+    return {
+      'nameEn': nameEn.trim(),
+      if (nameKn != null && nameKn!.trim().isNotEmpty) 'nameKn': nameKn!.trim(),
+      'categoryId': categoryId,
+      'pricePaise': pricePaise,
+      if (mrpPaise != null && mrpPaise! > 0) 'mrpPaise': mrpPaise,
+      'unitType': unitType,
+      if (weightStepsGrams != null && weightStepsGrams!.isNotEmpty)
+        'weightStepsGrams': weightStepsGrams,
+      if (imageUrl != null && imageUrl!.trim().isNotEmpty)
+        'imageUrl': imageUrl!.trim(),
+    };
+  }
+}
+
+class CreateCustomItemResult {
+  const CreateCustomItemResult({
+    required this.item,
+    this.warnings = const [],
+  });
+
+  final StoreProductDto item;
+  final List<String> warnings;
+
+  factory CreateCustomItemResult.fromJson(Map<String, dynamic> json) {
+    final rawWarnings = json['warnings'] as List<dynamic>? ?? const [];
+    return CreateCustomItemResult(
+      item: StoreProductDto.fromJson(json['item'] as Map<String, dynamic>),
+      warnings: rawWarnings.map((w) => w.toString()).toList(),
     );
   }
 }

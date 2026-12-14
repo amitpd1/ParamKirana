@@ -423,5 +423,150 @@
   },
   "orderDeliveryLinkCopiedToast": "Delivery helper link copied to clipboard.",
   "orderCannotRemoveAllItemsError": "You cannot remove all items. Cancel the order if nothing is in stock.",
-  "orderRequiresInternetError": "Internet connection needed to update orders. Please retry."
+  "orderRequiresInternetError": "Internet connection needed to update orders. Please retry.",
+  "itemsSearchHint": "Search items (e.g., Salt, Milk, Dal)",
+  "itemsAllCategories": "All",
+  "itemsEmptyMessage": "No items in your shop yet. Add items from the catalog or add your own item.",
+  "itemsNoSearchMatches": "No items match your search.",
+  "itemsAddFromCatalogButton": "Add from Catalog",
+  "itemsAddCustomButton": "Add Custom Item",
+  "itemsInStockLabel": "In Stock",
+  "itemsOutOfStockLabel": "Out of Stock",
+  "itemsMrpLabel": "MRP {mrp}",
+  "@itemsMrpLabel": {
+    "placeholders": {
+      "mrp": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsPendingReviewBadge": "Pending Review",
+  "itemsLooseWeightsButton": "Weights: {steps}",
+  "@itemsLooseWeightsButton": {
+    "placeholders": {
+      "steps": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsPriceKeypadTitle": "Update Price",
+  "itemsPriceAboveMrpWarning": "Warning: Selling price is higher than MRP ({mrp}). Customers may complain or avoid buying.",
+  "@itemsPriceAboveMrpWarning": {
+    "placeholders": {
+      "mrp": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsPriceMustBePositive": "Enter a price greater than ₹0.",
+  "itemsPriceSaveButton": "Save Price",
+  "itemsPriceSavedOfflineToast": "Price saved. Syncing when online.",
+  "itemsStockSavedOfflineToast": "Stock updated.",
+  "itemsWeightsDialogTitle": "Loose Item Weight Choices",
+  "itemsWeightsDialogSubtitle": "Pick the weights customers can order:",
+  "itemsWeightsAtLeastOneError": "Pick at least one weight option.",
+  "itemsWeightsSaveButton": "Save Weights",
+  "itemsCatalogSheetTitle": "Add from Master Catalog",
+  "itemsCatalogSearchHint": "Search master catalog...",
+  "itemsCatalogAlreadyAdded": "Added",
+  "itemsCatalogAddButton": "Add",
+  "itemsCatalogAddedToast": "Added {name} to your shop.",
+  "@itemsCatalogAddedToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsCustomSheetTitle": "Add Custom Item",
+  "itemsCustomNameLabel": "Item Name",
+  "itemsCustomNameHint": "e.g., Homemade Ghee 500 ml",
+  "itemsCustomCategoryLabel": "Category",
+  "itemsCustomPriceLabel": "Selling Price (₹)",
+  "itemsCustomMrpLabel": "MRP (₹, optional)",
+  "itemsCustomLooseToggle": "Sold loose by weight (g / kg)",
+  "itemsCustomPhotoButton": "Add Item Photo (Optional)",
+  "itemsCustomPhotoSelected": "Photo attached",
+  "itemsCustomSaveButton": "Add Item to Shop",
+  "itemsCustomAddedToast": "Custom item added (sent for quick review).",
+  "itemsCustomValidationError": "Please enter an item name and valid price.",
+  "shareShopLinkHeading": "Your Online Shop Link",
+  "shareShopLinkSubtitle": "Send this link to regular customers — no app download needed.",
+  "shareCopyLinkButton": "Copy Link",
+  "shareLinkCopiedToast": "Shop link copied!",
+  "shareWhatsAppButton": "Share on WhatsApp",
+  "shareWhatsAppMessage": "Order groceries online from {shopName}! No app needed. Open our shop: {shopUrl}",
+  "@shareWhatsAppMessage": {
+    "placeholders": {
+      "shopName": {
+        "type": "String"
+      },
+      "shopUrl": {
+        "type": "String"
+      }
+    }
+  },
+  "shareWhatsAppCopiedFallback": "WhatsApp message copied. Paste it in your customer group!",
+  "shareQrPosterHeading": "Printable Shop QR Poster",
+  "shareQrPosterSubtitle": "Print and stick on your shop counter or delivery bags.",
+  "shareQrPosterScanCaption": "Scan to Order Online — No App Needed",
+  "shareQrGenerateButton": "Share / Save QR Poster",
+  "shareQrGeneratingButton": "Preparing Poster...",
+  "shareQrPosterReadyToast": "QR Poster ready ({sizeKb} KB PNG).",
+  "@shareQrPosterReadyToast": {
+    "placeholders": {
+      "sizeKb": {
+        "type": "int"
+      }
+    }
+  },
+  "shareDailySummaryHeading": "Today's Summary",
+  "shareSummaryAcceptedLabel": "Accepted",
+  "shareSummarySalesLabel": "Sales",
+  "shareSummaryPendingPayLabel": "Pending Pay",
+  "shareSummaryDeliveredLabel": "Delivered",
+  "moreEditShopTitle": "Edit Shop Details",
+  "moreEditShopSubtitle": "Name, hours, delivery charge, UPI ID & FSSAI",
+  "moreAlertsSubtitle": "Fix battery saver so order bell always rings",
+  "moreLanguageTitle": "App Language",
+  "moreCallSupportTitle": "Call ParamKirana Support",
+  "moreCallSupportSubtitle": "Mon–Sun, 8 AM – 9 PM · {phone}",
+  "@moreCallSupportSubtitle": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "moreSupportCopiedToast": "Support number copied: {phone}",
+  "@moreSupportCopiedToast": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "moreHelpVideosTitle": "60-Second Help Videos",
+  "moreHelpVideosSubtitle": "Quick guides on orders & pricing (coming soon)",
+  "morePrivacyTitle": "Data & Privacy (DPDP)",
+  "morePrivacySubtitle": "Consent details, data export & deletion requests",
+  "editShopScreenTitle": "Edit Shop Details",
+  "editShopSaveButton": "Save Changes",
+  "editShopSavedToast": "Shop details updated.",
+  "editShopHoursOpenLabel": "Open Time (HH:MM)",
+  "editShopHoursCloseLabel": "Close Time (HH:MM)",
+  "editShopDeliveryPincodesLabel": "Delivery Pincodes (comma separated)",
+  "dpdpScreenTitle": "Data & Privacy (DPDP)",
+  "dpdpMinimalDataHeading": "What we store",
+  "dpdpMinimalDataBody": "ParamKirana stores only the minimum information needed to run your shop: your phone number, shop profile & UPI ID, catalog items, and customer order records.",
+  "dpdpConsentBadge": "DPDP Consent Version 1.0 recorded",
+  "dpdpExportButton": "Export My Shop Data (JSON)",
+  "dpdpExportCopiedToast": "Shop data summary copied to clipboard.",
+  "dpdpClearCacheButton": "Clear Offline Cache on This Phone",
+  "dpdpCacheClearedToast": "Local cache cleared. Fresh data will sync automatically.",
+  "dpdpDeleteAccountButton": "Request Account & Store Deletion",
+  "dpdpDeleteDialogTitle": "Delete your store & account?",
+  "dpdpDeleteDialogBody": "Your shop page will be taken offline and your personal data scheduled for deletion under DPDP rules. Completed order records required for tax/legal compliance are retained securely as required by law.",
+  "dpdpDeleteConfirmButton": "Submit Deletion Request",
+  "dpdpDeleteSubmittedToast": "Deletion request logged. Our team will confirm on your registered phone within 24 hours."
 }

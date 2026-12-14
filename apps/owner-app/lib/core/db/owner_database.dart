@@ -241,6 +241,54 @@ class OwnerDatabase extends _$OwnerDatabase {
         .getSingleOrNull();
   }
 
+  /// Decodes a cached Drift [LocalStoreProductRow] into a [StoreProductDto].
+  StoreProductDto decodeStoreProductRow(LocalStoreProductRow row) {
+    List<int> steps = const [];
+    try {
+      final parsed = jsonDecode(row.weightStepsJson);
+      if (parsed is List) {
+        steps = parsed.whereType<num>().map((e) => e.toInt()).toList();
+      }
+    } catch (_) {
+      steps = const [];
+    }
+
+    return StoreProductDto(
+      id: row.id,
+      storeId: row.storeId,
+      masterProductId: row.masterProductId,
+      categoryId: row.categoryId,
+      nameEn: row.nameEn,
+      nameKn: row.nameKn,
+      brand: row.brand,
+      packSizeLabel: row.packSizeLabel,
+      imageUrl: row.imageUrl,
+      categoryNameEn: row.categoryNameEn,
+      categoryNameKn: row.categoryNameKn,
+      pricePaise: row.pricePaise,
+      mrpPaise: row.mrpPaise,
+      unitType: row.unitType,
+      weightStepsGrams: steps,
+      inStock: row.inStock,
+      isFeatured: row.isFeatured,
+      reviewStatus: row.reviewStatus,
+      updatedAt: row.updatedAt.toUtc(),
+      hasPendingMutation: row.hasPendingMutation,
+    );
+  }
+
+  Future<void> upsertSingleStoreProduct(
+    String storeId,
+    StoreProductDto item,
+  ) {
+    return upsertStoreProductsFromServer(storeId, [item]);
+  }
+
+  Future<int> countPendingMutations(String storeId) async {
+    final rows = await listPendingMutations(storeId);
+    return rows.length;
+  }
+
   /// Upserts today's orders for [storeId] into `local_orders_today`.
   Future<void> upsertOrdersToday(
     String storeId,

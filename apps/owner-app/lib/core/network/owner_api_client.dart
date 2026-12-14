@@ -96,6 +96,12 @@ abstract class OwnerApiGateway {
     required Map<String, dynamic> patch,
   });
 
+  Future<CreateCustomItemResult> createCustomItem(
+    CreateCustomItemRequest request,
+  );
+
+  Future<TodayStoreSummary> getDailySummary({String? dateIst});
+
   Future<OwnerOrdersPage> listOrders({
     String? status,
     String? dateIst,
@@ -449,6 +455,32 @@ class OwnerApiClient implements OwnerApiGateway {
       return StoreProductDto.fromJson(
         response.data!['item'] as Map<String, dynamic>,
       );
+    });
+  }
+
+  @override
+  Future<CreateCustomItemResult> createCustomItem(
+    CreateCustomItemRequest request,
+  ) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/catalog/custom-item',
+        data: request.toJson(),
+      );
+      return CreateCustomItemResult.fromJson(response.data!);
+    });
+  }
+
+  @override
+  Future<TodayStoreSummary> getDailySummary({String? dateIst}) async {
+    return _guard(() async {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/owner/summary/daily',
+        queryParameters: {
+          if (dateIst != null && dateIst.isNotEmpty) 'date': dateIst,
+        },
+      );
+      return TodayStoreSummary.fromJson(response.data!);
     });
   }
 

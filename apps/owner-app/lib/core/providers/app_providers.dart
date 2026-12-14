@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/auth_controller.dart';
 import '../../features/auth/sms_retriever_service.dart';
+import '../../features/items/items_controller.dart';
 import '../../features/onboarding/onboarding_controller.dart';
 import '../../features/onboarding/onboarding_services.dart';
 import '../../features/orders/order_share_service.dart';
@@ -107,6 +108,24 @@ final ordersControllerProvider =
       api: ref.watch(ownerApiProvider),
       database: ref.watch(ownerDatabaseProvider),
       alarmBridge: ref.watch(orderAlarmBridgeProvider),
+      logger: ref.watch(safeLoggerProvider),
+      storeId: storeId,
+    );
+  },
+);
+
+final itemsControllerProvider =
+    StateNotifierProvider<ItemsController, ItemsState>(
+  (ref) {
+    final storeId = ref.watch(
+      authControllerProvider.select(
+        (s) => s.storeOverview?.store.id ?? s.session?.user.storeId,
+      ),
+    );
+    return ItemsController(
+      api: ref.watch(ownerApiProvider),
+      database: ref.watch(ownerDatabaseProvider),
+      syncEngine: ref.watch(offlineSyncEngineProvider),
       logger: ref.watch(safeLoggerProvider),
       storeId: storeId,
     );

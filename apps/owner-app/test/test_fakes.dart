@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:paramkirana_owner/core/alerts/order_alarm_bridge.dart';
 import 'package:paramkirana_owner/core/alerts/order_alarm_models.dart';
@@ -47,6 +48,8 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
   final List<Map<String, dynamic>> editOrderItemsCalls = [];
   final List<Map<String, dynamic>> transitionStatusCalls = [];
   final List<Map<String, dynamic>> paymentReceivedCalls = [];
+  final List<CreateCustomItemRequest> customItemRequests = [];
+  TodayStoreSummary? dailySummaryOverride;
   int uploadedImageCount = 0;
   bool loggedOut = false;
 
@@ -74,6 +77,9 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
     String storeProductId,
     Map<String, dynamic> patch,
   )? onUpdateStoreItem;
+
+  Future<CreateCustomItemResult> Function(CreateCustomItemRequest request)?
+      onCreateCustomItem;
 
   Future<CatalogDeltaPage> Function(String? updatedSinceIso, String? cursor)?
       onListStoreItems;
@@ -206,24 +212,54 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
   ) async {
     storePatches.add(patch);
     final base = ownerStoreOverview?.store ?? sampleStoreProfile();
-    return OwnerStoreProfile(
+    final updated = OwnerStoreProfile(
       id: base.id,
       slug: base.slug,
-      name: base.name,
+      name: (patch['name'] as String?) ?? base.name,
       vertical: base.vertical,
       status: base.status,
       isOpenNow: (patch['isOpenNow'] as bool?) ?? base.isOpenNow,
-      addressLine: base.addressLine,
-      city: base.city,
-      pincode: base.pincode,
-      supportsPickup: base.supportsPickup,
-      supportsDelivery: base.supportsDelivery,
-      deliveryPincodes: base.deliveryPincodes,
-      minOrderPaise: base.minOrderPaise,
-      deliveryFeePaise: base.deliveryFeePaise,
-      defaultLanguage: base.defaultLanguage,
+      addressLine: (patch['addressLine'] as String?) ?? base.addressLine,
+      landmark: patch.containsKey('landmark')
+          ? patch['landmark'] as String?
+          : base.landmark,
+      city: (patch['city'] as String?) ?? base.city,
+      pincode: (patch['pincode'] as String?) ?? base.pincode,
+      tagline: patch.containsKey('tagline')
+          ? patch['tagline'] as String?
+          : base.tagline,
+      upiId: patch.containsKey('upiId')
+          ? patch['upiId'] as String?
+          : base.upiId,
+      upiPayeeName: patch.containsKey('upiPayeeName')
+          ? patch['upiPayeeName'] as String?
+          : base.upiPayeeName,
+      fssaiNumber: patch.containsKey('fssaiNumber')
+          ? patch['fssaiNumber'] as String?
+          : base.fssaiNumber,
+      supportsPickup:
+          (patch['supportsPickup'] as bool?) ?? base.supportsPickup,
+      supportsDelivery:
+          (patch['supportsDelivery'] as bool?) ?? base.supportsDelivery,
+      deliveryPincodes: (patch['deliveryPincodes'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          base.deliveryPincodes,
+      minOrderPaise:
+          (patch['minOrderPaise'] as int?) ?? base.minOrderPaise,
+      deliveryFeePaise:
+          (patch['deliveryFeePaise'] as int?) ?? base.deliveryFeePaise,
+      defaultLanguage:
+          (patch['defaultLanguage'] as String?) ?? base.defaultLanguage,
       logoUrl: (patch['logoUrl'] as String?) ?? base.logoUrl,
+      hours: patch['hoursJson'] is Map<String, dynamic>
+          ? StoreHours.fromJson(patch['hoursJson'] as Map<String, dynamic>)
+          : base.hours,
     );
+    if (ownerStoreOverview != null) {
+      ownerStoreOverview = ownerStoreOverview!.copyWith(store: updated);
+    }
+    return updated;
   }
 
   @override
@@ -295,6 +331,70 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
       pricePaise: (patch['pricePaise'] as int?) ?? 3000,
       inStock: (patch['inStock'] as bool?) ?? true,
     );
+  }
+
+  @override
+  Future<CreateCustomItemResult> createCustomItem(
+    CreateCustomItemRequest request,
+  ) async {
+    customItemRequests.add(request);
+    if (onCreateCustomItem != null) {
+      return onCreateCustomItem!(request);
+    }
+    final lower = request.nameEn.toLowerCase();
+    const blockedTerms = [
+      'cigarette',
+      'tobacco',
+      'gold flake',
+      'marlboro',
+      'vape',
+      'alcohol',
+      'beer',
+      'whisky',
+      'paracetamol',
+    ];
+    if (blockedTerms.any(lower.contains)) {
+      throw const OwnerApiException(
+        message:
+            'This item is restricted (tobacco, alcohol, or medicine) and cannot be sold on ParamKirana.',
+        statusCode: 422,
+        code: 'RESTRICTED_ITEM_BLOCKED',
+      );
+    }
+    final created = StoreProductDto(
+      id: 'sp-custom-${customItemRequests.length}',
+      storeId: ownerStoreOverview?.store.id ?? 'store-1',
+      categoryId: request.categoryId,
+      categoryNameEn: 'Custom',
+      nameEn: request.nameEn,
+      nameKn: request.nameKn,
+      pricePaise: request.pricePaise,
+      mrpPaise: request.mrpPaise ?? request.pricePaise,
+      unitType: request.unitType,
+      weightStepsGrams: request.weightStepsGrams ?? const [],
+      inStock: true,
+      isFeatured: false,
+      reviewStatus: 'PENDING_REVIEW',
+      imageUrl: request.imageUrl,
+      updatedAt: DateTime.utc(2026, 12, 14, 6, 0),
+    );
+    return CreateCustomItemResult(item: created);
+  }
+
+  @override
+  Future<TodayStoreSummary> getDailySummary({String? dateIst}) async {
+    if (dailySummaryOverride != null) {
+      return dailySummaryOverride!;
+    }
+    return ownerStoreOverview?.todaySummary ??
+        const TodayStoreSummary(
+          dateIst: '2026-12-14',
+          totalOrders: 6,
+          acceptedOrders: 5,
+          deliveredOrders: 4,
+          grossSalesPaise: 148500,
+          pendingPaymentCount: 1,
+        );
   }
 
   @override
@@ -649,10 +749,45 @@ class FakeOrderShareService implements OrderShareService {
 
   final bool nativeLaunched;
   final List<({String text, String? subject})> sharedMessages = [];
+  final List<({String text, String? subject})> whatsAppMessages = [];
+  final List<({Uint8List pngBytes, String fileName, String? caption})>
+      sharedPosters = [];
+  final List<String> dialedPhones = [];
 
   @override
   Future<bool> shareText({required String text, String? subject}) async {
     sharedMessages.add((text: text, subject: subject));
+    return nativeLaunched;
+  }
+
+  @override
+  Future<bool> shareWhatsAppText({
+    required String text,
+    String? subject,
+  }) async {
+    whatsAppMessages.add((text: text, subject: subject));
+    return nativeLaunched;
+  }
+
+  @override
+  Future<bool> sharePngPoster({
+    required Uint8List pngBytes,
+    required String fileName,
+    String? caption,
+  }) async {
+    sharedPosters.add(
+      (
+        pngBytes: pngBytes,
+        fileName: fileName,
+        caption: caption,
+      ),
+    );
+    return nativeLaunched;
+  }
+
+  @override
+  Future<bool> dialPhoneNumber(String phoneNumber) async {
+    dialedPhones.add(phoneNumber);
     return nativeLaunched;
   }
 }
