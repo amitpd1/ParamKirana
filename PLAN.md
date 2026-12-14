@@ -660,7 +660,7 @@ Assumptions: Bengaluru-level salaries, fully loaded; legal, infrastructure and t
 4. **Customer app.** Revisit after the pilot: do customers come back often enough to justify one?
 5. **Ad philosophy.** Revenue share with stores (what percentage)? Which advertiser categories are refused?
 6. **Pilot target.** Set the weekly-orders target from Phase 0 data (provisional value: 10 a week).
-7. **ONDC.** Open to listing stores on ONDC later?
+7. **ONDC.** Open to listing stores on ONDC later? *(Saved as a future option to explore and brainstorm with positives, negatives, and discussion questions in [`docs/strategy/ondc-future-option.md`](./docs/strategy/ondc-future-option.md).)*
 8. **Brand clearance.** Confirm ParamKirana is available as a trademark and domain. If not, pick a new name before printing anything.
 
 ### First 30 days

@@ -26,3 +26,7 @@ A free, open-source, multi-tenant digital shop platform for small neighbourhood 
 - **Developer A (Consumer Stream):** [`dev-a-consumer-tasks.md`](./docs/tasks/dev-a-consumer-tasks.md) (`A-01`–`A-09`)
 - **Developer B (Owner Stream):** [`dev-b-owner-tasks.md`](./docs/tasks/dev-b-owner-tasks.md) (`B-01`–`B-11`)
 - **Integration & Launch Gates:** [`integration-and-launch-checklist.md`](./docs/tasks/integration-and-launch-checklist.md)
+
+## Future Strategy Options (`docs/strategy/`)
+
+- [`ondc-future-option.md`](./docs/strategy/ondc-future-option.md) — Positives, negatives, trade-offs, and brainstorming questions for aligning ParamKirana with ONDC (Retail `RET10`, Logistics, and B2B / DigiDukaan) post-MVP
