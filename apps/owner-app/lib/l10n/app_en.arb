@@ -180,5 +180,58 @@
       }
     }
   },
-  "genericErrorTryAgain": "Something went wrong. Please try again."
+  "genericErrorTryAgain": "Something went wrong. Please try again.",
+  "alertsGuideTitle": "Keep Alerts Working",
+  "alertsHomeWarningBanner": "Order bell may be silenced by battery saver. Tap to fix.",
+  "alertsStatusReadyTitle": "Order Alerts Ready",
+  "alertsStatusReadySubtitle": "Your phone is set up to ring loudly whenever a new order arrives.",
+  "alertsStatusActionNeededTitle": "Turn off battery limits",
+  "alertsStatusActionNeededSubtitle": "Your phone may pause alerts in the background. Complete the quick steps below so you never miss an order.",
+  "alertsDetectedPhoneLabel": "Phone: {oemName}",
+  "@alertsDetectedPhoneLabel": {
+    "placeholders": {
+      "oemName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertsCheckNotificationsLabel": "Order Notifications",
+  "alertsCheckBatteryLabel": "Background Battery Allowed",
+  "alertsCheckFullScreenLabel": "Lock-Screen Full Alert",
+  "alertsCheckOk": "Ready",
+  "alertsCheckNeedsFix": "Fix needed",
+  "alertsOemStepsHeading": "Steps for {oemName}",
+  "@alertsOemStepsHeading": {
+    "placeholders": {
+      "oemName": {
+        "type": "String"
+      }
+    }
+  },
+  "alertsOpenAutostartButton": "Open Autostart Settings",
+  "alertsAllowBatteryButton": "Allow Background Battery",
+  "alertsOpenNotificationsButton": "Open Notification Settings",
+  "alertsTestBellButton": "Test Shop Bell Sound",
+  "alertsStopTestBellButton": "Stop Test Bell",
+  "alertsRecheckButton": "Recheck Alert Status",
+  "alertsOemStepXiaomi1": "Tap Open Autostart Settings and switch ON Autostart for ParamKirana Owner.",
+  "alertsOemStepXiaomi2": "Tap Allow Background Battery and choose 'No restrictions' under Battery Saver.",
+  "alertsOemStepXiaomi3": "In Notification Settings, keep 'New Order Alarms' ON with sound and lock-screen pop-up.",
+  "alertsOemStepOppo1": "Tap Open Autostart Settings and turn ON 'Allow auto-launch' for ParamKirana Owner.",
+  "alertsOemStepOppo2": "Tap Allow Background Battery and select 'Allow background activity'.",
+  "alertsOemStepOppo3": "In Notification Settings, confirm 'New Order Alarms' is enabled with banner and ringtone.",
+  "alertsOemStepVivo1": "Tap Open Autostart Settings and allow ParamKirana Owner to start in the background.",
+  "alertsOemStepVivo2": "Tap Allow Background Battery and enable 'High background power consumption'.",
+  "alertsOemStepVivo3": "In Notification Settings, turn ON lock-screen and floating notifications for New Order Alarms.",
+  "alertsOemStepRealme1": "Tap Open Autostart Settings and switch ON 'Auto-launch' for ParamKirana Owner.",
+  "alertsOemStepRealme2": "Tap Allow Background Battery and allow foreground and background activity.",
+  "alertsOemStepRealme3": "In Notification Settings, keep 'New Order Alarms' ON with sound enabled.",
+  "alertsOemStepSamsung1": "Tap Open Autostart Settings (Device Care) and add ParamKirana Owner to 'Never sleeping apps'.",
+  "alertsOemStepSamsung2": "Tap Allow Background Battery and choose 'Unrestricted'.",
+  "alertsOemStepSamsung3": "In Notification Settings, keep 'New Order Alarms' ON so orders ring even when locked.",
+  "alertsOemStepOnePlus1": "Tap Open Autostart Settings and enable 'Allow auto-launch' for ParamKirana Owner.",
+  "alertsOemStepOnePlus2": "Tap Allow Background Battery and select 'Don't optimize' / 'Unrestricted'.",
+  "alertsOemStepOnePlus3": "In Notification Settings, keep 'New Order Alarms' ON with sound and vibration.",
+  "alertsOemStepOther1": "Tap Allow Background Battery and choose 'Unrestricted' / 'Don't optimize' for ParamKirana Owner.",
+  "alertsOemStepOther2": "In Notification Settings, keep 'New Order Alarms' ON so the bell rings immediately."
 }
