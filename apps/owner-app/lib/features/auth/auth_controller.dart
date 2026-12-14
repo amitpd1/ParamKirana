@@ -260,6 +260,37 @@ class AuthController extends StateNotifier<AuthState> {
     unawaited(_loadStoreOverviewSilently(store.id));
   }
 
+  Future<bool> toggleStoreOpen() async {
+    final overview = state.storeOverview;
+    if (overview == null) {
+      return false;
+    }
+    final nextOpen = !overview.store.isOpenNow;
+    state = state.copyWith(isBusy: true, clearError: true);
+    try {
+      final updatedStore = await _api.updateOwnerStore({
+        'isOpenNow': nextOpen,
+      });
+      if (!mounted) return true;
+      state = state.copyWith(
+        isBusy: false,
+        storeOverview: overview.copyWith(store: updatedStore),
+      );
+      return true;
+    } on OwnerApiException catch (err) {
+      if (!mounted) return false;
+      state = state.copyWith(isBusy: false, errorMessage: err.message);
+      return false;
+    } catch (_) {
+      if (!mounted) return false;
+      state = state.copyWith(
+        isBusy: false,
+        errorMessage: 'Could not update shop open status. Please try again.',
+      );
+      return false;
+    }
+  }
+
   Future<void> logout() async {
     await _syncEngine.stopAutoSync();
     await _api.logout();

@@ -8,6 +8,7 @@ import 'package:paramkirana_owner/core/models/owner_models.dart';
 import 'package:paramkirana_owner/core/network/owner_api_client.dart';
 import 'package:paramkirana_owner/features/auth/sms_retriever_service.dart';
 import 'package:paramkirana_owner/features/onboarding/onboarding_services.dart';
+import 'package:paramkirana_owner/features/orders/order_share_service.dart';
 
 class RecordedStoreItemPatch {
   const RecordedStoreItemPatch({
@@ -41,8 +42,33 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
   final List<RecordedStoreItemPatch> itemPatches = [];
   final List<Map<String, dynamic>> storePatches = [];
   final List<String?> listStoreItemsUpdatedSinceArgs = [];
+  final List<Map<String, dynamic>> acceptOrderCalls = [];
+  final List<Map<String, dynamic>> rejectOrderCalls = [];
+  final List<Map<String, dynamic>> editOrderItemsCalls = [];
+  final List<Map<String, dynamic>> transitionStatusCalls = [];
+  final List<Map<String, dynamic>> paymentReceivedCalls = [];
   int uploadedImageCount = 0;
   bool loggedOut = false;
+
+  final Map<String, OwnerOrderDto> ordersById = {};
+
+  Future<OwnerOrderDto> Function(String orderId, int estimatedReadyMinutes)?
+      onAcceptOrder;
+  Future<OwnerOrderDto> Function(String orderId, String reason)? onRejectOrder;
+  Future<OrderItemsEditResult> Function(
+    String orderId,
+    List<OrderItemEditPatch> updates,
+  )? onEditOrderItems;
+  Future<OrderStatusTransitionResult> Function(
+    String orderId,
+    String toStatus,
+    String? reason,
+  )? onTransitionOrderStatus;
+  Future<PaymentReceivedResult> Function(
+    String orderId,
+    String? method,
+    int? amountPaise,
+  )? onMarkPaymentReceived;
 
   Future<StoreProductDto> Function(
     String storeProductId,
@@ -278,10 +304,193 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
     String? cursor,
     int limit = 50,
   }) async {
+    if (ordersById.isNotEmpty) {
+      return OwnerOrdersPage(orders: ordersById.values.toList());
+    }
     if (ordersPages.isEmpty) {
       return const OwnerOrdersPage(orders: []);
     }
     return ordersPages.first;
+  }
+
+  @override
+  Future<OwnerOrderDto> getOrderDetail(String orderId) async {
+    final existing = ordersById[orderId];
+    if (existing != null) {
+      return existing;
+    }
+    throw const OwnerApiException(
+      message: 'Order not found',
+      statusCode: 404,
+      code: 'ORDER_NOT_FOUND',
+    );
+  }
+
+  @override
+  Future<OwnerOrderDto> acceptOrder({
+    required String orderId,
+    required int estimatedReadyMinutes,
+  }) async {
+    acceptOrderCalls.add({
+      'orderId': orderId,
+      'estimatedReadyMinutes': estimatedReadyMinutes,
+    });
+    if (onAcceptOrder != null) {
+      return onAcceptOrder!(orderId, estimatedReadyMinutes);
+    }
+    final existing = ordersById[orderId] ?? sampleOwnerOrder(id: orderId);
+    final updated = existing.copyWith(
+      status: 'ACCEPTED',
+      estimatedReadyMinutes: estimatedReadyMinutes,
+      acceptedAt: DateTime.utc(2026, 12, 14, 5, 0),
+    );
+    ordersById[orderId] = updated;
+    // Simulate real server returning header-only order without items
+    return updated.copyWith(items: const []);
+  }
+
+  @override
+  Future<OwnerOrderDto> rejectOrder({
+    required String orderId,
+    required String reason,
+  }) async {
+    rejectOrderCalls.add({'orderId': orderId, 'reason': reason});
+    if (onRejectOrder != null) {
+      return onRejectOrder!(orderId, reason);
+    }
+    final existing = ordersById[orderId] ?? sampleOwnerOrder(id: orderId);
+    final updated = existing.copyWith(
+      status: 'REJECTED',
+      completedAt: DateTime.utc(2026, 12, 14, 5, 1),
+    );
+    ordersById[orderId] = updated;
+    return updated.copyWith(items: const []);
+  }
+
+  @override
+  Future<OrderItemsEditResult> editOrderItems({
+    required String orderId,
+    required List<OrderItemEditPatch> updates,
+  }) async {
+    editOrderItemsCalls.add({
+      'orderId': orderId,
+      'updates': updates.map((u) => u.toJson()).toList(),
+    });
+    if (onEditOrderItems != null) {
+      return onEditOrderItems!(orderId, updates);
+    }
+    final existing = ordersById[orderId] ?? sampleOwnerOrder(id: orderId);
+    final updateMap = {for (final u in updates) u.orderItemId: u};
+    final updatedItems = existing.typedItems.map((item) {
+      final patch = updateMap[item.id];
+      if (patch == null) return item;
+      if (patch.status == 'UNAVAILABLE_REMOVED') {
+        return OwnerOrderItemDto(
+          id: item.id,
+          storeProductId: item.storeProductId,
+          nameSnapshotEn: item.nameSnapshotEn,
+          quantity: 0,
+          weightGrams: item.weightGrams,
+          unitPricePaise: item.unitPricePaise,
+          lineTotalPaise: 0,
+          status: 'UNAVAILABLE_REMOVED',
+        );
+      }
+      final nextQty = patch.quantity ?? item.quantity;
+      return OwnerOrderItemDto(
+        id: item.id,
+        storeProductId: item.storeProductId,
+        nameSnapshotEn: item.nameSnapshotEn,
+        quantity: nextQty,
+        weightGrams: item.weightGrams,
+        unitPricePaise: item.unitPricePaise,
+        lineTotalPaise: item.unitPricePaise * nextQty,
+        status: patch.status,
+      );
+    }).toList();
+
+    final newSubtotal = updatedItems
+        .where((i) => !i.isRemoved)
+        .fold<int>(0, (sum, i) => sum + i.lineTotalPaise);
+    final newTotal = newSubtotal + existing.deliveryFeePaise;
+    final activeCount = updatedItems.where((i) => !i.isRemoved).length;
+    final updatedOrder = existing.copyWith(
+      subtotalPaise: newSubtotal,
+      totalPaise: newTotal,
+      itemCount: activeCount,
+      items: updatedItems.map((i) => i.toJson()).toList(),
+    );
+    ordersById[orderId] = updatedOrder;
+    return OrderItemsEditResult(
+      order: updatedOrder,
+      items: updatedItems,
+      removedCount:
+          updates.where((u) => u.status == 'UNAVAILABLE_REMOVED').length,
+      adjustedCount:
+          updates.where((u) => u.status == 'QUANTITY_ADJUSTED').length,
+    );
+  }
+
+  @override
+  Future<OrderStatusTransitionResult> transitionOrderStatus({
+    required String orderId,
+    required String toStatus,
+    String? reason,
+  }) async {
+    transitionStatusCalls.add({
+      'orderId': orderId,
+      'toStatus': toStatus,
+      if (reason != null) 'reason': reason,
+    });
+    if (onTransitionOrderStatus != null) {
+      return onTransitionOrderStatus!(orderId, toStatus, reason);
+    }
+    final existing = ordersById[orderId] ?? sampleOwnerOrder(id: orderId);
+    final updated = existing.copyWith(
+      status: toStatus,
+      hasActiveDeliveryLink: toStatus == 'OUT_FOR_DELIVERY',
+      completedAt: toStatus == 'DELIVERED'
+          ? DateTime.utc(2026, 12, 14, 5, 30)
+          : existing.completedAt,
+    );
+    ordersById[orderId] = updated;
+    final link = toStatus == 'OUT_FOR_DELIVERY'
+        ? DeliveryHelperLinkDto(
+            token: 'signed-delivery-token-abc',
+            path: '/d/signed-delivery-token-abc',
+            expiresAt: DateTime.utc(2026, 12, 15, 5, 30),
+          )
+        : null;
+    return OrderStatusTransitionResult(
+      order: updated.copyWith(items: const []),
+      deliveryLink: link,
+    );
+  }
+
+  @override
+  Future<PaymentReceivedResult> markPaymentReceived({
+    required String orderId,
+    String? method,
+    int? amountPaise,
+  }) async {
+    paymentReceivedCalls.add({
+      'orderId': orderId,
+      if (method != null) 'method': method,
+      if (amountPaise != null) 'amountPaise': amountPaise,
+    });
+    if (onMarkPaymentReceived != null) {
+      return onMarkPaymentReceived!(orderId, method, amountPaise);
+    }
+    final existing = ordersById[orderId] ?? sampleOwnerOrder(id: orderId);
+    final updated = existing.copyWith(
+      paymentStatus: 'RECEIVED',
+      paymentMethod: method ?? existing.paymentMethod,
+    );
+    ordersById[orderId] = updated;
+    return PaymentReceivedResult(
+      order: updated.copyWith(items: const []),
+      alreadyConfirmed: false,
+    );
   }
 }
 
@@ -433,6 +642,80 @@ class FakeOrderAlarmBridge implements OrderAlarmBridge {
     unawaited(_cancelledController.close());
     unawaited(_fcmTokenController.close());
   }
+}
+
+class FakeOrderShareService implements OrderShareService {
+  FakeOrderShareService({this.nativeLaunched = true});
+
+  final bool nativeLaunched;
+  final List<({String text, String? subject})> sharedMessages = [];
+
+  @override
+  Future<bool> shareText({required String text, String? subject}) async {
+    sharedMessages.add((text: text, subject: subject));
+    return nativeLaunched;
+  }
+}
+
+OwnerOrderDto sampleOwnerOrder({
+  String id = 'ord-1',
+  String storeId = 'store-1',
+  String orderNumber = 'PK-1001',
+  String status = 'PLACED',
+  String fulfillmentType = 'PICKUP',
+  String paymentMethod = 'UPI_DIRECT',
+  String paymentStatus = 'PENDING',
+  String? customerName = 'Suresh Gowda',
+  String? customerPhoneMasked = '98XXXX4321',
+  String? pickupCode = '4821',
+  int deliveryFeePaise = 0,
+  Map<String, dynamic>? addressSnapshot,
+  List<OwnerOrderItemDto>? items,
+}) {
+  final orderItems = items ??
+      const [
+        OwnerOrderItemDto(
+          id: 'oi-1',
+          storeProductId: 'sp-1',
+          nameSnapshotEn: 'Tata Salt 1 kg',
+          quantity: 1,
+          unitPricePaise: 2800,
+          lineTotalPaise: 2800,
+          status: 'ACTIVE',
+        ),
+        OwnerOrderItemDto(
+          id: 'oi-2',
+          storeProductId: 'sp-2',
+          nameSnapshotEn: 'Toor Dal (Loose)',
+          quantity: 2,
+          weightGrams: 500,
+          unitPricePaise: 8500,
+          lineTotalPaise: 17000,
+          status: 'ACTIVE',
+        ),
+      ];
+  final subtotal = orderItems
+      .where((i) => !i.isRemoved)
+      .fold<int>(0, (sum, i) => sum + i.lineTotalPaise);
+  return OwnerOrderDto(
+    id: id,
+    storeId: storeId,
+    orderNumber: orderNumber,
+    status: status,
+    fulfillmentType: fulfillmentType,
+    paymentMethod: paymentMethod,
+    paymentStatus: paymentStatus,
+    subtotalPaise: subtotal,
+    deliveryFeePaise: deliveryFeePaise,
+    totalPaise: subtotal + deliveryFeePaise,
+    itemCount: orderItems.where((i) => !i.isRemoved).length,
+    customerName: customerName,
+    customerPhoneMasked: customerPhoneMasked,
+    pickupCode: pickupCode,
+    addressSnapshot: addressSnapshot,
+    items: orderItems.map((i) => i.toJson()).toList(),
+    placedAt: DateTime.utc(2026, 12, 14, 4, 30),
+  );
 }
 
 OwnerStoreProfile sampleStoreProfile({

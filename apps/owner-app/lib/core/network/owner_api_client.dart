@@ -102,6 +102,35 @@ abstract class OwnerApiGateway {
     String? cursor,
     int limit = 50,
   });
+
+  Future<OwnerOrderDto> getOrderDetail(String orderId);
+
+  Future<OwnerOrderDto> acceptOrder({
+    required String orderId,
+    required int estimatedReadyMinutes,
+  });
+
+  Future<OwnerOrderDto> rejectOrder({
+    required String orderId,
+    required String reason,
+  });
+
+  Future<OrderItemsEditResult> editOrderItems({
+    required String orderId,
+    required List<OrderItemEditPatch> updates,
+  });
+
+  Future<OrderStatusTransitionResult> transitionOrderStatus({
+    required String orderId,
+    required String toStatus,
+    String? reason,
+  });
+
+  Future<PaymentReceivedResult> markPaymentReceived({
+    required String orderId,
+    String? method,
+    int? amountPaise,
+  });
 }
 
 /// Dio HTTP client with single-flight JWT refresh and Pino-safe logging.
@@ -441,6 +470,106 @@ class OwnerApiClient implements OwnerApiGateway {
         },
       );
       return OwnerOrdersPage.fromJson(response.data!);
+    });
+  }
+
+  @override
+  Future<OwnerOrderDto> getOrderDetail(String orderId) async {
+    return _guard(() async {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId',
+      );
+      return OwnerOrderDto.fromJson(
+        response.data!['order'] as Map<String, dynamic>,
+      );
+    });
+  }
+
+  @override
+  Future<OwnerOrderDto> acceptOrder({
+    required String orderId,
+    required int estimatedReadyMinutes,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId/accept',
+        data: {
+          'estimatedReadyMinutes': estimatedReadyMinutes,
+        },
+      );
+      return OwnerOrderDto.fromJson(
+        response.data!['order'] as Map<String, dynamic>,
+      );
+    });
+  }
+
+  @override
+  Future<OwnerOrderDto> rejectOrder({
+    required String orderId,
+    required String reason,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId/reject',
+        data: {
+          'reason': reason,
+        },
+      );
+      return OwnerOrderDto.fromJson(
+        response.data!['order'] as Map<String, dynamic>,
+      );
+    });
+  }
+
+  @override
+  Future<OrderItemsEditResult> editOrderItems({
+    required String orderId,
+    required List<OrderItemEditPatch> updates,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.patch<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId/items',
+        data: {
+          'updates': updates.map((u) => u.toJson()).toList(),
+        },
+      );
+      return OrderItemsEditResult.fromJson(response.data!);
+    });
+  }
+
+  @override
+  Future<OrderStatusTransitionResult> transitionOrderStatus({
+    required String orderId,
+    required String toStatus,
+    String? reason,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId/status',
+        data: {
+          'toStatus': toStatus,
+          if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+        },
+      );
+      return OrderStatusTransitionResult.fromJson(response.data!);
+    });
+  }
+
+  @override
+  Future<PaymentReceivedResult> markPaymentReceived({
+    required String orderId,
+    String? method,
+    int? amountPaise,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId/payment-received',
+        data: {
+          if (method != null && method.isNotEmpty) 'method': method,
+          if (amountPaise != null) 'amountPaise': amountPaise,
+        },
+      );
+      return PaymentReceivedResult.fromJson(response.data!);
     });
   }
 

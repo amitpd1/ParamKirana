@@ -315,6 +315,41 @@ class OwnerStoreProfile {
           : null,
     );
   }
+
+  OwnerStoreProfile copyWith({
+    bool? isOpenNow,
+    String? name,
+    String? tagline,
+    String? logoUrl,
+  }) {
+    return OwnerStoreProfile(
+      id: id,
+      slug: slug,
+      name: name ?? this.name,
+      vertical: vertical,
+      status: status,
+      isOpenNow: isOpenNow ?? this.isOpenNow,
+      addressLine: addressLine,
+      city: city,
+      pincode: pincode,
+      supportsPickup: supportsPickup,
+      supportsDelivery: supportsDelivery,
+      deliveryPincodes: deliveryPincodes,
+      minOrderPaise: minOrderPaise,
+      deliveryFeePaise: deliveryFeePaise,
+      defaultLanguage: defaultLanguage,
+      tagline: tagline ?? this.tagline,
+      logoUrl: logoUrl ?? this.logoUrl,
+      landmark: landmark,
+      lat: lat,
+      lng: lng,
+      upiId: upiId,
+      upiPayeeName: upiPayeeName,
+      fssaiNumber: fssaiNumber,
+      freeDeliveryAbovePaise: freeDeliveryAbovePaise,
+      hours: hours,
+    );
+  }
 }
 
 class TodayStoreSummary {
@@ -366,6 +401,18 @@ class OwnerStoreOverview {
       todaySummary: TodayStoreSummary.fromJson(
         (json['todaySummary'] as Map<String, dynamic>?) ?? const {},
       ),
+    );
+  }
+
+  OwnerStoreOverview copyWith({
+    OwnerStoreProfile? store,
+    OwnerFeatureFlags? featureFlags,
+    TodayStoreSummary? todaySummary,
+  }) {
+    return OwnerStoreOverview(
+      store: store ?? this.store,
+      featureFlags: featureFlags ?? this.featureFlags,
+      todaySummary: todaySummary ?? this.todaySummary,
     );
   }
 }
@@ -649,6 +696,182 @@ class CatalogDeltaPage {
   }
 }
 
+class OwnerOrderItemDto {
+  const OwnerOrderItemDto({
+    required this.id,
+    required this.storeProductId,
+    required this.nameSnapshotEn,
+    required this.quantity,
+    required this.unitPricePaise,
+    required this.lineTotalPaise,
+    required this.status,
+    this.nameSnapshotKn,
+    this.weightGrams,
+  });
+
+  final String id;
+  final String storeProductId;
+  final String nameSnapshotEn;
+  final String? nameSnapshotKn;
+  final int quantity;
+  final int? weightGrams;
+  final int unitPricePaise;
+  final int lineTotalPaise;
+  final String status;
+
+  bool get isRemoved => status == 'UNAVAILABLE_REMOVED';
+  bool get isAdjusted => status == 'QUANTITY_ADJUSTED';
+
+  factory OwnerOrderItemDto.fromJson(Map<String, dynamic> json) {
+    return OwnerOrderItemDto(
+      id: json['id'] as String? ?? '',
+      storeProductId: json['storeProductId'] as String? ?? '',
+      nameSnapshotEn: (json['nameSnapshotEn'] as String?) ??
+          (json['nameEn'] as String?) ??
+          'Item',
+      nameSnapshotKn:
+          (json['nameSnapshotKn'] as String?) ?? (json['nameKn'] as String?),
+      quantity: (json['quantity'] as num?)?.toInt() ?? 0,
+      weightGrams: (json['weightGrams'] as num?)?.toInt(),
+      unitPricePaise: (json['unitPricePaise'] as num?)?.toInt() ?? 0,
+      lineTotalPaise: (json['lineTotalPaise'] as num?)?.toInt() ?? 0,
+      status: json['status'] as String? ?? 'ACTIVE',
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'storeProductId': storeProductId,
+      'nameSnapshotEn': nameSnapshotEn,
+      if (nameSnapshotKn != null) 'nameSnapshotKn': nameSnapshotKn,
+      'quantity': quantity,
+      if (weightGrams != null) 'weightGrams': weightGrams,
+      'unitPricePaise': unitPricePaise,
+      'lineTotalPaise': lineTotalPaise,
+      'status': status,
+    };
+  }
+}
+
+class OrderItemEditPatch {
+  const OrderItemEditPatch({
+    required this.orderItemId,
+    required this.status,
+    this.quantity,
+  });
+
+  final String orderItemId;
+  final String status;
+  final int? quantity;
+
+  Map<String, dynamic> toJson() {
+    return {
+      'orderItemId': orderItemId,
+      'status': status,
+      if (quantity != null) 'quantity': quantity,
+    };
+  }
+}
+
+class DeliveryHelperLinkDto {
+  const DeliveryHelperLinkDto({
+    required this.token,
+    required this.path,
+    required this.expiresAt,
+  });
+
+  final String token;
+  final String path;
+  final DateTime expiresAt;
+
+  String get fullUrl {
+    final normalizedPath = path.startsWith('/') ? path : '/$path';
+    return 'https://paramkirana.in$normalizedPath';
+  }
+
+  factory DeliveryHelperLinkDto.fromJson(Map<String, dynamic> json) {
+    return DeliveryHelperLinkDto(
+      token: json['token'] as String? ?? '',
+      path: json['path'] as String? ?? '',
+      expiresAt: DateTime.tryParse(json['expiresAt'] as String? ?? '')?.toUtc() ??
+          DateTime.now().toUtc().add(const Duration(hours: 24)),
+    );
+  }
+}
+
+class OrderItemsEditResult {
+  const OrderItemsEditResult({
+    required this.order,
+    required this.items,
+    required this.removedCount,
+    required this.adjustedCount,
+  });
+
+  final OwnerOrderDto order;
+  final List<OwnerOrderItemDto> items;
+  final int removedCount;
+  final int adjustedCount;
+
+  factory OrderItemsEditResult.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'] as List<dynamic>? ?? const [];
+    final itemMaps = rawItems.whereType<Map<String, dynamic>>().toList();
+    final typedItems = itemMaps.map(OwnerOrderItemDto.fromJson).toList();
+    final orderHeader =
+        OwnerOrderDto.fromJson(json['order'] as Map<String, dynamic>);
+    final activeCount = typedItems.where((i) => !i.isRemoved).length;
+    final removedList = json['removedItems'] as List<dynamic>? ?? const [];
+    final adjustedList = json['adjustedItems'] as List<dynamic>? ?? const [];
+
+    return OrderItemsEditResult(
+      order: orderHeader.copyWith(
+        items: itemMaps,
+        itemCount: activeCount,
+      ),
+      items: typedItems,
+      removedCount: removedList.length,
+      adjustedCount: adjustedList.length,
+    );
+  }
+}
+
+class OrderStatusTransitionResult {
+  const OrderStatusTransitionResult({
+    required this.order,
+    this.deliveryLink,
+  });
+
+  final OwnerOrderDto order;
+  final DeliveryHelperLinkDto? deliveryLink;
+
+  factory OrderStatusTransitionResult.fromJson(Map<String, dynamic> json) {
+    final rawLink = json['deliveryLink'];
+    return OrderStatusTransitionResult(
+      order: OwnerOrderDto.fromJson(json['order'] as Map<String, dynamic>),
+      deliveryLink: rawLink is Map<String, dynamic>
+          ? DeliveryHelperLinkDto.fromJson(rawLink)
+          : null,
+    );
+  }
+}
+
+class PaymentReceivedResult {
+  const PaymentReceivedResult({
+    required this.order,
+    required this.alreadyConfirmed,
+  });
+
+  final OwnerOrderDto order;
+  final bool alreadyConfirmed;
+
+  factory PaymentReceivedResult.fromJson(Map<String, dynamic> json) {
+    return PaymentReceivedResult(
+      order: OwnerOrderDto.fromJson(json['order'] as Map<String, dynamic>),
+      alreadyConfirmed: json['alreadyConfirmed'] == true,
+    );
+  }
+}
+
 class OwnerOrderDto {
   const OwnerOrderDto({
     required this.id,
@@ -672,6 +895,7 @@ class OwnerOrderDto {
     this.addressSnapshot,
     this.acceptedAt,
     this.completedAt,
+    this.hasActiveDeliveryLink = false,
   });
 
   final String id;
@@ -695,12 +919,118 @@ class OwnerOrderDto {
   final DateTime placedAt;
   final DateTime? acceptedAt;
   final DateTime? completedAt;
+  final bool hasActiveDeliveryLink;
+
+  List<OwnerOrderItemDto> get typedItems =>
+      items.map(OwnerOrderItemDto.fromJson).toList();
+
+  bool get isPickup => fulfillmentType == 'PICKUP';
+  bool get isDelivery => fulfillmentType == 'DELIVERY';
+  bool get isPaid => paymentStatus == 'RECEIVED';
+  bool get isPlaced => status == 'PLACED';
+  bool get isAccepted => status == 'ACCEPTED';
+  bool get isReady => status == 'READY';
+  bool get isOutForDelivery => status == 'OUT_FOR_DELIVERY';
+  bool get isTerminal =>
+      status == 'DELIVERED' ||
+      status == 'REJECTED' ||
+      status == 'DECLINED_TIMEOUT' ||
+      status == 'CANCELLED';
+
+  OwnerOrderDto copyWith({
+    String? status,
+    String? paymentMethod,
+    String? paymentStatus,
+    int? subtotalPaise,
+    int? deliveryFeePaise,
+    int? totalPaise,
+    int? itemCount,
+    String? customerName,
+    String? customerPhoneMasked,
+    String? pickupCode,
+    int? estimatedReadyMinutes,
+    String? customerNote,
+    Map<String, dynamic>? addressSnapshot,
+    List<Map<String, dynamic>>? items,
+    DateTime? acceptedAt,
+    DateTime? completedAt,
+    bool? hasActiveDeliveryLink,
+  }) {
+    return OwnerOrderDto(
+      id: id,
+      storeId: storeId,
+      orderNumber: orderNumber,
+      status: status ?? this.status,
+      fulfillmentType: fulfillmentType,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      paymentStatus: paymentStatus ?? this.paymentStatus,
+      subtotalPaise: subtotalPaise ?? this.subtotalPaise,
+      deliveryFeePaise: deliveryFeePaise ?? this.deliveryFeePaise,
+      totalPaise: totalPaise ?? this.totalPaise,
+      itemCount: itemCount ?? this.itemCount,
+      customerName: customerName ?? this.customerName,
+      customerPhoneMasked: customerPhoneMasked ?? this.customerPhoneMasked,
+      pickupCode: pickupCode ?? this.pickupCode,
+      estimatedReadyMinutes:
+          estimatedReadyMinutes ?? this.estimatedReadyMinutes,
+      customerNote: customerNote ?? this.customerNote,
+      addressSnapshot: addressSnapshot ?? this.addressSnapshot,
+      items: items ?? this.items,
+      placedAt: placedAt,
+      acceptedAt: acceptedAt ?? this.acceptedAt,
+      completedAt: completedAt ?? this.completedAt,
+      hasActiveDeliveryLink:
+          hasActiveDeliveryLink ?? this.hasActiveDeliveryLink,
+    );
+  }
+
+  /// Merges a header-only order response (e.g. from /accept, /reject, /status)
+  /// without discarding cached items or customer details.
+  OwnerOrderDto mergeWith(OwnerOrderDto updated) {
+    final mergedItems = updated.items.isNotEmpty ? updated.items : items;
+    final mergedItemCount = updated.items.isNotEmpty
+        ? updated.items
+            .where((item) => item['status'] != 'UNAVAILABLE_REMOVED')
+            .length
+        : (updated.itemCount > 0 ? updated.itemCount : itemCount);
+
+    return OwnerOrderDto(
+      id: updated.id,
+      storeId: updated.storeId.isNotEmpty ? updated.storeId : storeId,
+      orderNumber:
+          updated.orderNumber.isNotEmpty ? updated.orderNumber : orderNumber,
+      status: updated.status,
+      fulfillmentType: updated.fulfillmentType,
+      paymentMethod: updated.paymentMethod,
+      paymentStatus: updated.paymentStatus,
+      subtotalPaise: updated.subtotalPaise,
+      deliveryFeePaise: updated.deliveryFeePaise,
+      totalPaise: updated.totalPaise,
+      itemCount: mergedItemCount,
+      customerName: updated.customerName ?? customerName,
+      customerPhoneMasked: updated.customerPhoneMasked ?? customerPhoneMasked,
+      pickupCode: updated.pickupCode ?? pickupCode,
+      estimatedReadyMinutes:
+          updated.estimatedReadyMinutes ?? estimatedReadyMinutes,
+      customerNote: updated.customerNote ?? customerNote,
+      addressSnapshot: updated.addressSnapshot ?? addressSnapshot,
+      items: mergedItems,
+      placedAt: updated.placedAt,
+      acceptedAt: updated.acceptedAt ?? acceptedAt,
+      completedAt: updated.completedAt ?? completedAt,
+      hasActiveDeliveryLink: updated.hasActiveDeliveryLink,
+    );
+  }
 
   factory OwnerOrderDto.fromJson(Map<String, dynamic> json) {
     final customer = json['customer'] as Map<String, dynamic>?;
     final rawItems = json['items'] as List<dynamic>? ?? const [];
     final items = rawItems.whereType<Map<String, dynamic>>().toList();
     final rawAddress = json['addressSnapshotJson'];
+
+    final computedActiveCount = items.isNotEmpty
+        ? items.where((item) => item['status'] != 'UNAVAILABLE_REMOVED').length
+        : 0;
 
     return OwnerOrderDto(
       id: json['id'] as String,
@@ -713,7 +1043,7 @@ class OwnerOrderDto {
       subtotalPaise: (json['subtotalPaise'] as num?)?.toInt() ?? 0,
       deliveryFeePaise: (json['deliveryFeePaise'] as num?)?.toInt() ?? 0,
       totalPaise: (json['totalPaise'] as num?)?.toInt() ?? 0,
-      itemCount: (json['itemCount'] as num?)?.toInt() ?? items.length,
+      itemCount: (json['itemCount'] as num?)?.toInt() ?? computedActiveCount,
       customerName: customer?['name'] as String?,
       customerPhoneMasked: customer?['phoneMasked'] as String?,
       pickupCode: json['pickupCode'] as String?,
@@ -727,6 +1057,7 @@ class OwnerOrderDto {
       acceptedAt: DateTime.tryParse(json['acceptedAt'] as String? ?? '')?.toUtc(),
       completedAt:
           DateTime.tryParse(json['completedAt'] as String? ?? '')?.toUtc(),
+      hasActiveDeliveryLink: json['hasActiveDeliveryLink'] == true,
     );
   }
 }

@@ -32,29 +32,31 @@ void main() {
       ),
     );
 
-    addTearDown(() async {
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ownerApiProvider.overrideWithValue(api),
+            tokenStorageProvider.overrideWithValue(storage),
+            ownerDatabaseProvider.overrideWithValue(db),
+            connectivityMonitorProvider.overrideWithValue(connectivity),
+          ],
+          child: const ParamKiranaOwnerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Orders'), findsOneWidget);
+      expect(find.text('Items'), findsOneWidget);
+      expect(find.text('Share'), findsOneWidget);
+      expect(find.text('More'), findsOneWidget);
+      expect(find.byKey(const Key('ai_assistant_fab')), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
       await connectivity.dispose();
       await db.close();
-    });
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          ownerApiProvider.overrideWithValue(api),
-          tokenStorageProvider.overrideWithValue(storage),
-          ownerDatabaseProvider.overrideWithValue(db),
-          connectivityMonitorProvider.overrideWithValue(connectivity),
-        ],
-        child: const ParamKiranaOwnerApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Orders'), findsOneWidget);
-    expect(find.text('Items'), findsOneWidget);
-    expect(find.text('Share'), findsOneWidget);
-    expect(find.text('More'), findsOneWidget);
-    expect(find.byKey(const Key('ai_assistant_fab')), findsNothing);
+    }
   });
 
   testWidgets('shows AI assistant entry point only when feature flag is enabled',
@@ -76,27 +78,29 @@ void main() {
       ),
     );
 
-    addTearDown(() async {
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ownerApiProvider.overrideWithValue(api),
+            tokenStorageProvider.overrideWithValue(storage),
+            ownerDatabaseProvider.overrideWithValue(db),
+            connectivityMonitorProvider.overrideWithValue(connectivity),
+            featureFlagsProvider.overrideWithValue(
+              const OwnerFeatureFlags(aiAssistantEnabled: true),
+            ),
+          ],
+          child: const ParamKiranaOwnerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('ai_assistant_fab')), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
       await connectivity.dispose();
       await db.close();
-    });
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          ownerApiProvider.overrideWithValue(api),
-          tokenStorageProvider.overrideWithValue(storage),
-          ownerDatabaseProvider.overrideWithValue(db),
-          connectivityMonitorProvider.overrideWithValue(connectivity),
-          featureFlagsProvider.overrideWithValue(
-            const OwnerFeatureFlags(aiAssistantEnabled: true),
-          ),
-        ],
-        child: const ParamKiranaOwnerApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('ai_assistant_fab')), findsOneWidget);
+    }
   });
 }

@@ -5,12 +5,16 @@ import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/alerts/alert_health_controller.dart';
 import 'core/alerts/oem_battery_guide_screen.dart';
 import 'core/feature_flags.dart';
 import 'core/providers/app_providers.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/onboarding/onboarding_wizard_screen.dart';
+import 'features/orders/incoming_order_alert_overlay.dart';
+import 'features/orders/order_detail_screen.dart';
+import 'features/orders/orders_inbox_view.dart';
 
 export 'core/providers/app_providers.dart' show featureFlagsProvider;
 
@@ -130,30 +134,77 @@ class _OwnerHomeShellState extends ConsumerState<OwnerHomeShell> {
     );
   }
 
+  void _openOrderDetail(String orderId) {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => OrderDetailScreen(orderId: orderId),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final authState = ref.watch(authControllerProvider);
     final alertState = ref.watch(alertHealthControllerProvider);
+    final ordersState = ref.watch(ordersControllerProvider);
     final store = authState.storeOverview?.store;
     final isOpen = store?.isOpenNow ?? true;
+    final activeAlarm = alertState.activeAlarmOrder;
+    final showIncomingOrderAlert = alertState.isAlarmRinging &&
+        activeAlarm != null &&
+        activeAlarm.orderId != AlertHealthController.testOrderId;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(store?.name ?? l10n.appTitle),
         actions: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Chip(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: ActionChip(
+              key: const Key('home_shop_open_toggle'),
+              avatar: Icon(
+                isOpen ? Icons.check_circle : Icons.pause_circle_filled,
+                size: 18,
+                color: isOpen
+                    ? const Color(0xFF15803D)
+                    : const Color(0xFFB91C1C),
+              ),
+              backgroundColor: isOpen
+                  ? const Color(0xFFDCFCE7)
+                  : const Color(0xFFFEE2E2),
               label: Text(
                 isOpen ? l10n.shopStatusOnline : l10n.shopStatusClosed,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: isOpen
+                      ? const Color(0xFF14532D)
+                      : const Color(0xFF991B1B),
+                ),
               ),
+              onPressed: authState.isBusy
+                  ? null
+                  : () {
+                      unawaited(
+                        ref
+                            .read(authControllerProvider.notifier)
+                            .toggleStoreOpen(),
+                      );
+                    },
             ),
           ),
         ],
       ),
       body: Column(
         children: [
+          if (showIncomingOrderAlert)
+            IncomingOrderAlertOverlay(
+              alarmOrder: activeAlarm,
+              onOpenOrder: _openOrderDetail,
+            ),
           if (!alertState.health.isHealthy)
             Material(
               color: const Color(0xFFFEF3C7),
@@ -193,15 +244,7 @@ class _OwnerHomeShellState extends ConsumerState<OwnerHomeShell> {
             child: IndexedStack(
               index: _selectedIndex,
               children: [
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      l10n.emptyOrdersToday,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
+                OrdersInboxView(onOpenOrder: _openOrderDetail),
                 Center(child: Text(l10n.itemsTabTitle)),
                 Center(child: Text(l10n.shareTabTitle)),
                 Center(
@@ -259,7 +302,13 @@ class _OwnerHomeShellState extends ConsumerState<OwnerHomeShell> {
         onDestinationSelected: (idx) => setState(() => _selectedIndex = idx),
         destinations: [
           NavigationDestination(
-            icon: const Icon(Icons.receipt_long),
+            icon: ordersState.newOrderCount > 0
+                ? Badge.count(
+                    count: ordersState.newOrderCount,
+                    backgroundColor: const Color(0xFFEA580C),
+                    child: const Icon(Icons.receipt_long),
+                  )
+                : const Icon(Icons.receipt_long),
             label: l10n.tabOrders,
           ),
           NavigationDestination(

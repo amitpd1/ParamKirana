@@ -233,5 +233,195 @@
   "alertsOemStepOnePlus2": "Tap Allow Background Battery and select 'Don't optimize' / 'Unrestricted'.",
   "alertsOemStepOnePlus3": "In Notification Settings, keep 'New Order Alarms' ON with sound and vibration.",
   "alertsOemStepOther1": "Tap Allow Background Battery and choose 'Unrestricted' / 'Don't optimize' for ParamKirana Owner.",
-  "alertsOemStepOther2": "In Notification Settings, keep 'New Order Alarms' ON so the bell rings immediately."
+  "alertsOemStepOther2": "In Notification Settings, keep 'New Order Alarms' ON so the bell rings immediately.",
+  "incomingAlertBannerTitle": "New Order #{orderNumber}",
+  "@incomingAlertBannerTitle": {
+    "placeholders": {
+      "orderNumber": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingAlertTotalSubtitle": "Total {totalFormatted} · Tap Accept or Reject",
+  "@incomingAlertTotalSubtitle": {
+    "placeholders": {
+      "totalFormatted": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingAlertEscalationSubtitle": "Reminder: {totalFormatted} · Customer is waiting!",
+  "@incomingAlertEscalationSubtitle": {
+    "placeholders": {
+      "totalFormatted": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingAlertViewOrder": "View",
+  "orderPrepTimeHeading": "Ready in how many minutes?",
+  "orderPrepMinutesChip": "{minutes} min",
+  "@orderPrepMinutesChip": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "orderAcceptButton": "Accept Order",
+  "orderRejectButton": "Reject",
+  "orderRejectDialogTitle": "Why are you rejecting this order?",
+  "orderRejectReasonOutOfStock": "Item out of stock",
+  "orderRejectReasonClosingSoon": "Shop closing soon",
+  "orderRejectReasonOutsideArea": "Outside delivery area",
+  "orderRejectReasonOther": "Other reason",
+  "orderRejectOtherHint": "Short reason for the customer",
+  "orderActionCancel": "Cancel",
+  "orderRejectConfirmButton": "Reject Order",
+  "orderAlreadyHandledMessage": "This order was already updated on another device or timed out. Showing latest status.",
+  "orderStatusPlaced": "NEW",
+  "orderStatusAccepted": "ACCEPTED",
+  "orderStatusReady": "READY",
+  "orderStatusOutForDelivery": "OUT FOR DELIVERY",
+  "orderStatusDelivered": "DELIVERED",
+  "orderStatusRejected": "REJECTED",
+  "orderStatusTimedOut": "TIMED OUT",
+  "orderStatusCancelled": "CANCELLED",
+  "orderElapsedJustNow": "Just now",
+  "orderElapsedMinutes": "{minutes}m ago",
+  "@orderElapsedMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "orderElapsedHours": "{hours}h ago",
+  "@orderElapsedHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "ordersRefreshButton": "Refresh Orders",
+  "ordersSectionNew": "New Orders ({count})",
+  "@ordersSectionNew": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ordersSectionInProgress": "In Progress ({count})",
+  "@ordersSectionInProgress": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ordersSectionCompleted": "Completed Today ({count})",
+  "@ordersSectionCompleted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderCustomerFallback": "Customer",
+  "orderFulfillmentPickup": "Pickup",
+  "orderFulfillmentDelivery": "Delivery",
+  "orderItemsCount": "{count} items",
+  "@orderItemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderPaymentPaidBadge": "Paid",
+  "orderPaymentUpiLabel": "UPI",
+  "orderPaymentCashLabel": "Cash",
+  "orderDetailTitle": "Order #{orderNumber}",
+  "@orderDetailTitle": {
+    "placeholders": {
+      "orderNumber": {
+        "type": "String"
+      }
+    }
+  },
+  "orderNotFoundMessage": "Order details could not be loaded right now.",
+  "orderEstimatedReadySummary": "Target ready time: {minutes} min",
+  "@orderEstimatedReadySummary": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "orderLandmarkPrefix": "Landmark: {landmark}",
+  "@orderLandmarkPrefix": {
+    "placeholders": {
+      "landmark": {
+        "type": "String"
+      }
+    }
+  },
+  "orderPickupCodeTitle": "Customer Pickup Code",
+  "orderPickupCodeSubtitle": "Ask the customer for this 4-digit code at the counter before handing over.",
+  "orderDeliveryHelperTitle": "Delivery Helper Link",
+  "orderDeliveryHelperSubtitle": "Send this 1-tap link on WhatsApp so your helper sees the address and can mark Delivered.",
+  "orderDeliveryHelperActiveHint": "A delivery helper link is active for this order.",
+  "orderSendDeliveryLinkButton": "Send Delivery Link to Helper",
+  "orderItemsHeading": "Items ({count})",
+  "@orderItemsHeading": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderEditItemsHint": "Uncheck if unavailable",
+  "orderItemUnavailableBadge": "Unavailable (removed)",
+  "orderItemReduceQtyTooltip": "Reduce quantity by 1",
+  "orderSubtotalLabel": "Items Total",
+  "orderDeliveryFeeLabel": "Delivery Charge",
+  "orderDeliveryFeeFree": "Free",
+  "orderGrandTotalLabel": "Total to Collect",
+  "orderMarkReadyButton": "Mark Ready",
+  "orderMarkPickedUpButton": "Mark Picked Up",
+  "orderOutForDeliveryButton": "Out for Delivery",
+  "orderMarkDeliveredButton": "Mark Delivered",
+  "orderPaymentConfirmedSummary": "Payment Received ({method})",
+  "@orderPaymentConfirmedSummary": {
+    "placeholders": {
+      "method": {
+        "type": "String"
+      }
+    }
+  },
+  "orderPaymentHeading": "Payment Confirmation",
+  "orderPaymentUpiVerifyReminder": "Confirm in your own UPI app or soundbox before tapping.",
+  "orderMarkPaidCashButton": "Cash Received",
+  "orderMarkPaidUpiButton": "UPI Received",
+  "orderItemUpdatedNotified": "Order total updated and customer notified.",
+  "orderPaymentRecordedToast": "Payment marked as received.",
+  "orderDeliveryShareMessage": "ParamKirana Delivery · Order #{orderNumber} ({totalFormatted}). Open link for address & Mark Delivered: {linkUrl}",
+  "@orderDeliveryShareMessage": {
+    "placeholders": {
+      "orderNumber": {
+        "type": "String"
+      },
+      "totalFormatted": {
+        "type": "String"
+      },
+      "linkUrl": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDeliveryLinkCopiedToast": "Delivery helper link copied to clipboard.",
+  "orderCannotRemoveAllItemsError": "You cannot remove all items. Cancel the order if nothing is in stock.",
+  "orderRequiresInternetError": "Internet connection needed to update orders. Please retry."
 }

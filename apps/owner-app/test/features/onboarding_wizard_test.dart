@@ -33,36 +33,32 @@ void main() {
     final db = OwnerDatabase(openInMemoryDatabaseConnection());
     final connectivity = ManualConnectivityMonitor(initialOnline: false);
 
-    addTearDown(() async {
-      await connectivity.dispose();
-      await tester.runAsync(db.close);
-    });
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          ownerApiProvider.overrideWithValue(api),
-          tokenStorageProvider.overrideWithValue(storage),
-          ownerDatabaseProvider.overrideWithValue(db),
-          connectivityMonitorProvider.overrideWithValue(connectivity),
-          shopPhotoPickerProvider.overrideWithValue(
-            FakeShopPhotoPicker(
-              photoToReturn: const ShopPhotoData(
-                bytes: [1, 2, 3, 4],
-                fileName: 'shopfront.jpg',
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ownerApiProvider.overrideWithValue(api),
+            tokenStorageProvider.overrideWithValue(storage),
+            ownerDatabaseProvider.overrideWithValue(db),
+            connectivityMonitorProvider.overrideWithValue(connectivity),
+            shopPhotoPickerProvider.overrideWithValue(
+              FakeShopPhotoPicker(
+                photoToReturn: const ShopPhotoData(
+                  bytes: [1, 2, 3, 4],
+                  fileName: 'shopfront.jpg',
+                ),
               ),
             ),
-          ),
-          locationCaptureProvider.overrideWithValue(
-            FakeLocationCaptureService(
-              pinToReturn: const GpsPin(lat: 12.9279, lng: 77.5838),
+            locationCaptureProvider.overrideWithValue(
+              FakeLocationCaptureService(
+                pinToReturn: const GpsPin(lat: 12.9279, lng: 77.5838),
+              ),
             ),
-          ),
-        ],
-        child: const ParamKiranaOwnerApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+          ],
+          child: const ParamKiranaOwnerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
 
     // --- Step 1: Shop Identity ---
     expect(find.text('Step 1 of 5'), findsOneWidget);
@@ -181,11 +177,17 @@ void main() {
       {'mp-1', 'mp-2'},
     );
 
-    // Landed on the 3-job + More Owner Home Shell with AI assistant hidden!
-    expect(find.text('Orders'), findsOneWidget);
-    expect(find.text('Items'), findsOneWidget);
-    expect(find.text('Share'), findsOneWidget);
-    expect(find.text('More'), findsOneWidget);
-    expect(find.byKey(const Key('ai_assistant_fab')), findsNothing);
+      // Landed on the 3-job + More Owner Home Shell with AI assistant hidden!
+      expect(find.text('Orders'), findsOneWidget);
+      expect(find.text('Items'), findsOneWidget);
+      expect(find.text('Share'), findsOneWidget);
+      expect(find.text('More'), findsOneWidget);
+      expect(find.byKey(const Key('ai_assistant_fab')), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await connectivity.dispose();
+      await db.close();
+    }
   });
 }

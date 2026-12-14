@@ -301,6 +301,81 @@ class OwnerDatabase extends _$OwnerDatabase {
         .watch();
   }
 
+  Future<LocalOrderTodayRow?> getOrderTodayById(
+    String storeId,
+    String orderId,
+  ) {
+    return (select(localOrdersToday)
+          ..where(
+            (tbl) => tbl.storeId.equals(storeId) & tbl.id.equals(orderId),
+          ))
+        .getSingleOrNull();
+  }
+
+  /// Decodes a cached Drift [LocalOrderTodayRow] back into an [OwnerOrderDto].
+  OwnerOrderDto decodeOrderRow(LocalOrderTodayRow row) {
+    List<Map<String, dynamic>> decodedItems = const [];
+    try {
+      final parsed = jsonDecode(row.itemsJson);
+      if (parsed is List) {
+        decodedItems = parsed.whereType<Map<String, dynamic>>().toList();
+      }
+    } catch (_) {
+      decodedItems = const [];
+    }
+
+    Map<String, dynamic>? decodedAddress;
+    if (row.addressSnapshotJson != null &&
+        row.addressSnapshotJson!.isNotEmpty) {
+      try {
+        final parsed = jsonDecode(row.addressSnapshotJson!);
+        if (parsed is Map<String, dynamic>) {
+          decodedAddress = parsed;
+        }
+      } catch (_) {
+        decodedAddress = null;
+      }
+    }
+
+    return OwnerOrderDto(
+      id: row.id,
+      storeId: row.storeId,
+      orderNumber: row.orderNumber,
+      status: row.status,
+      fulfillmentType: row.fulfillmentType,
+      paymentMethod: row.paymentMethod,
+      paymentStatus: row.paymentStatus,
+      subtotalPaise: row.subtotalPaise,
+      deliveryFeePaise: row.deliveryFeePaise,
+      totalPaise: row.totalPaise,
+      itemCount: row.itemCount,
+      customerName: row.customerName,
+      customerPhoneMasked: row.customerPhoneMasked,
+      pickupCode: row.pickupCode,
+      estimatedReadyMinutes: row.estimatedReadyMinutes,
+      customerNote: row.customerNote,
+      addressSnapshot: decodedAddress,
+      items: decodedItems,
+      placedAt: row.placedAt.toUtc(),
+      acceptedAt: row.acceptedAt?.toUtc(),
+      completedAt: row.completedAt?.toUtc(),
+    );
+  }
+
+  /// Upserts a single order while preserving cached items/customer info when the
+  /// server response only contains the updated order header.
+  Future<OwnerOrderDto> upsertOrderMerged(
+    String storeId,
+    OwnerOrderDto updated,
+  ) async {
+    final existingRow = await getOrderTodayById(storeId, updated.id);
+    final merged = existingRow != null
+        ? decodeOrderRow(existingRow).mergeWith(updated)
+        : updated;
+    await upsertOrdersToday(storeId, [merged]);
+    return merged;
+  }
+
   /// Optimistically updates local price and queues a FIFO mutation.
   Future<void> enqueueProductPriceUpdate({
     required String mutationId,

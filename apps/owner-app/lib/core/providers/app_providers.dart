@@ -6,6 +6,8 @@ import '../../features/auth/auth_controller.dart';
 import '../../features/auth/sms_retriever_service.dart';
 import '../../features/onboarding/onboarding_controller.dart';
 import '../../features/onboarding/onboarding_services.dart';
+import '../../features/orders/order_share_service.dart';
+import '../../features/orders/orders_controller.dart';
 import '../alerts/alert_health_controller.dart';
 import '../alerts/order_alarm_bridge.dart';
 import '../auth/token_storage.dart';
@@ -87,6 +89,28 @@ final alertHealthControllerProvider =
     bridge: ref.watch(orderAlarmBridgeProvider),
     logger: ref.watch(safeLoggerProvider),
   ),
+);
+
+final orderShareServiceProvider = Provider<OrderShareService>(
+  (ref) => AndroidOrderShareService(),
+);
+
+final ordersControllerProvider =
+    StateNotifierProvider<OrdersController, OrdersState>(
+  (ref) {
+    final storeId = ref.watch(
+      authControllerProvider.select(
+        (s) => s.storeOverview?.store.id ?? s.session?.user.storeId,
+      ),
+    );
+    return OrdersController(
+      api: ref.watch(ownerApiProvider),
+      database: ref.watch(ownerDatabaseProvider),
+      alarmBridge: ref.watch(orderAlarmBridgeProvider),
+      logger: ref.watch(safeLoggerProvider),
+      storeId: storeId,
+    );
+  },
 );
 
 final authControllerProvider = StateNotifierProvider<AuthController, AuthState>(

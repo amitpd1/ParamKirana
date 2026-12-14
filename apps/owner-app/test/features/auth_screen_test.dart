@@ -23,24 +23,20 @@ void main() {
     final connectivity = ManualConnectivityMonitor(initialOnline: true);
     final smsRetriever = FakeSmsRetrieverService(codeToEmit: '654321');
 
-    addTearDown(() async {
-      await connectivity.dispose();
-      await db.close();
-    });
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          ownerApiProvider.overrideWithValue(api),
-          tokenStorageProvider.overrideWithValue(storage),
-          ownerDatabaseProvider.overrideWithValue(db),
-          connectivityMonitorProvider.overrideWithValue(connectivity),
-          smsRetrieverProvider.overrideWithValue(smsRetriever),
-        ],
-        child: const ParamKiranaOwnerApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ownerApiProvider.overrideWithValue(api),
+            tokenStorageProvider.overrideWithValue(storage),
+            ownerDatabaseProvider.overrideWithValue(db),
+            connectivityMonitorProvider.overrideWithValue(connectivity),
+            smsRetrieverProvider.overrideWithValue(smsRetriever),
+          ],
+          child: const ParamKiranaOwnerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
 
     // Language switch updates localized copy (English -> Kannada -> English).
     await tester.tap(find.byKey(const Key('lang_chip_kn')));
@@ -74,8 +70,14 @@ void main() {
     expect(api.verifiedOtpPayloads.single['consentVersion'], '1.0');
     expect(api.verifiedOtpPayloads.single['platform'], 'ANDROID');
 
-    // Automatically routed to Step 1 of the 5-step Guided Onboarding Wizard.
-    expect(find.byKey(const Key('onboarding_step_progress')), findsOneWidget);
-    expect(find.text('Step 1 of 5'), findsOneWidget);
+      // Automatically routed to Step 1 of the 5-step Guided Onboarding Wizard.
+      expect(find.byKey(const Key('onboarding_step_progress')), findsOneWidget);
+      expect(find.text('Step 1 of 5'), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await connectivity.dispose();
+      await db.close();
+    }
   });
 }

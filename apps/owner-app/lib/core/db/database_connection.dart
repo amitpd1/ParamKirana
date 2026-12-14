@@ -15,6 +15,12 @@ QueryExecutor openOwnerDatabaseConnection() {
 }
 
 /// Opens an in-memory SQLite database for unit and widget tests.
+/// `closeStreamsSynchronously: true` prevents Drift's `StreamQueryStore` from
+/// scheduling a deferred zero-duration timer that deadlocks inside Flutter's
+/// `testWidgets` (`FakeAsync`) teardown.
 QueryExecutor openInMemoryDatabaseConnection() {
-  return NativeDatabase.memory();
+  return DatabaseConnection(
+    NativeDatabase.memory(),
+    closeStreamsSynchronously: true,
+  );
 }
