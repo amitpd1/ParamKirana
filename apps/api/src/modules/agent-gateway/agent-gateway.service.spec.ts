@@ -606,6 +606,24 @@ describe('B-05 AgentGatewayService security & policy engine', () => {
   it('identifies only agent_action_id unique violations and fingerprints requests stably', () => {
     expect(isAgentActionIdUniqueViolation(uniqueViolation(['agent_action_id']))).toBe(true);
     expect(
+      isAgentActionIdUniqueViolation(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed on the (not available)', {
+          code: 'P2002',
+          clientVersion: '6.1.0',
+          meta: { modelName: 'AuditLog' },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isAgentActionIdUniqueViolation(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed on the (not available)', {
+          code: 'P2002',
+          clientVersion: '6.1.0',
+          meta: { modelName: 'StoreProduct' },
+        }),
+      ),
+    ).toBe(false);
+    expect(
       isAgentActionIdUniqueViolation(uniqueViolation(['store_id', 'master_product_id'])),
     ).toBe(false);
     expect(isAgentActionIdUniqueViolation(new Error('boom'))).toBe(false);
@@ -1080,6 +1098,9 @@ describe('B-05 AgentGatewayController HTTP auth, roles, and kill switch', () => 
 
 // Live PostgreSQL RLS cross-store isolation + AuditLog idempotency test (runs in CI where DATABASE_URL is set)
 const hasDb = Boolean(process.env['DATABASE_URL']);
+if (process.env['CI'] === 'true' && !hasDb) {
+  throw new Error('DATABASE_URL must be set in CI to run B-05 live RLS isolation tests.');
+}
 
 describe.skipIf(!hasDb)('B-05 AgentGatewayService (live Postgres & RLS isolation)', () => {
   const prisma = new PrismaService();
@@ -1111,7 +1132,7 @@ describe.skipIf(!hasDb)('B-05 AgentGatewayService (live Postgres & RLS isolation
       }
     });
     await rateLimiter.close();
-    await prisma.$disconnect();
+    await prisma.client.$disconnect();
   });
 
   it('enforces real Postgres RLS so Store A owner cannot mutate Store B item via agent gateway', async () => {
@@ -1156,6 +1177,7 @@ describe.skipIf(!hasDb)('B-05 AgentGatewayService (live Postgres & RLS isolation
         data: {
           slug: `agent-cat-${suffix}`,
           nameEn: 'Agent Test Staples',
+          nameKn: 'ದಿನಸಿ',
         },
       });
       createdCategoryIds.push(category.id);

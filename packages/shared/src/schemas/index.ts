@@ -372,3 +372,8 @@ export const UpdateFeatureFlagSchema = z.object({
     })
     .optional(),
 });
+
+export const JoinOrderRoomSchema = z.object({
+  orderId: z.string().uuid(),
+});
+export type JoinOrderRoomInput = z.infer<typeof JoinOrderRoomSchema>;

@@ -227,7 +227,7 @@ export class AgentGatewayService {
         result: outcome.result,
       };
     } catch (error) {
-      if (!isAgentActionIdUniqueViolation(error)) {
+      if (!(error instanceof AgentActionIdConflictError) && !isAgentActionIdUniqueViolation(error)) {
         throw error;
       }
       // A concurrent retry with the same agentActionId committed first. Our transaction
@@ -395,22 +395,29 @@ export class AgentGatewayService {
       result: Prisma.InputJsonObject;
     },
   ): Promise<ToolOutcome> {
-    const audit = await tx.auditLog.create({
-      data: {
-        storeId: ctx.storeId,
-        actorUserId: ctx.actorUserId,
-        actorType: 'OWNER_AGENT_ASSISTED',
-        action: entry.action,
-        toolName: req.toolName,
-        agentActionId: req.agentActionId,
-        entityType: entry.entityType,
-        entityId: entry.entityId,
-        beforeJson: entry.beforeJson ?? Prisma.JsonNull,
-        afterJson: { ...entry.result, [FINGERPRINT_KEY]: ctx.fingerprint },
-      },
-      select: { id: true },
-    });
-    return { auditLogId: audit.id, result: entry.result };
+    try {
+      const audit = await tx.auditLog.create({
+        data: {
+          storeId: ctx.storeId,
+          actorUserId: ctx.actorUserId,
+          actorType: 'OWNER_AGENT_ASSISTED',
+          action: entry.action,
+          toolName: req.toolName,
+          agentActionId: req.agentActionId,
+          entityType: entry.entityType,
+          entityId: entry.entityId,
+          beforeJson: entry.beforeJson ?? Prisma.JsonNull,
+          afterJson: { ...entry.result, [FINGERPRINT_KEY]: ctx.fingerprint },
+        },
+        select: { id: true },
+      });
+      return { auditLogId: audit.id, result: entry.result };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new AgentActionIdConflictError();
+      }
+      throw error;
+    }
   }
 
   private async execUpdateItemPrice(
@@ -727,13 +734,24 @@ function agentActionIdReused(): ConflictException {
   });
 }
 
+class AgentActionIdConflictError extends Error {
+  constructor() {
+    super('AGENT_ACTION_ID_CONFLICT');
+  }
+}
+
 /** True only for a unique violation on AuditLog.agentActionId (not other unique keys). */
 export function isAgentActionIdUniqueViolation(error: unknown): boolean {
   if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
     return false;
   }
   const target: unknown = error.meta?.['target'];
-  const targets = Array.isArray(target) ? target.map(String) : [String(target ?? '')];
+  if (target === undefined || target === null) {
+    // Under PostgreSQL FORCE ROW LEVEL SECURITY, cross-tenant unique conflicts redact the target
+    // columns (Prisma reports target as undefined), while still preserving modelName.
+    return error.meta?.['modelName'] === 'AuditLog';
+  }
+  const targets = Array.isArray(target) ? target.map(String) : [String(target)];
   return targets.some((t) => t.includes('agent_action_id') || t.includes('agentActionId'));
 }
 

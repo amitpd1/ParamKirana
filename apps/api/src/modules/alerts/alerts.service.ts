@@ -1,4 +1,4 @@
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { maskPhone } from '@paramkirana/shared';
 import {
@@ -20,7 +20,11 @@ import {
   type OrderPlacedEvent,
   type OrderStatusChangedEvent,
 } from '../../events/domain-events';
-import { ALERT_QUEUE_ADAPTER, type AlertQueueAdapter } from './alerts-queue.adapter';
+import {
+  ALERT_QUEUE_ADAPTER,
+  type AlertQueueAdapter,
+  type EscalationBulkEntry,
+} from './alerts-queue.adapter';
 import {
   DEFAULT_ESCALATION_STEPS_SEC,
   ESCALATION_STEPS,
@@ -37,6 +41,16 @@ export interface EscalationExecutionResult {
   skippedReason?: 'ORDER_NOT_PLACED' | 'ALREADY_HANDLED' | 'STORE_NOT_FOUND';
 }
 
+export interface OrphanReconciliationSummary {
+  scanned: number;
+  rescheduled: number;
+  autoDeclined: number;
+}
+
+const ORPHAN_SWEEPER_INTERVAL_MS = 30_000;
+const ORPHAN_PLACED_GRACE_MS = 15_000;
+const ORPHAN_BATCH_LIMIT = 100;
+
 interface StoreAlertContext {
   storeId: string;
   phone: string;
@@ -46,7 +60,10 @@ interface StoreAlertContext {
 }
 
 @Injectable()
-export class AlertsService implements OnModuleInit {
+export class AlertsService implements OnModuleInit, OnModuleDestroy {
+  private sweeperTimer: ReturnType<typeof setInterval> | null = null;
+  private isReconciling = false;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly featureFlags: FeatureFlagResolverService,
@@ -62,6 +79,30 @@ export class AlertsService implements OnModuleInit {
     this.queueAdapter.registerProcessor(async (rawPayload: unknown) => {
       await this.processEscalationJob(rawPayload);
     });
+
+    const sweeperDisabled =
+      process.env['NODE_ENV'] === 'test' ||
+      process.env['SKIP_DB_CONNECT'] === 'true' ||
+      process.env['SKIP_QUEUE_CONNECT'] === 'true';
+
+    if (!sweeperDisabled && !this.sweeperTimer) {
+      this.sweeperTimer = setInterval(() => {
+        void this.reconcileOrphanedPlacedOrders().catch((error: unknown) => {
+          appLogger.error(
+            { err: error instanceof Error ? error.message : 'Unknown sweeper error' },
+            'Order escalation orphan sweeper run failed',
+          );
+        });
+      }, ORPHAN_SWEEPER_INTERVAL_MS);
+      this.sweeperTimer.unref();
+    }
+  }
+
+  onModuleDestroy(): void {
+    if (this.sweeperTimer) {
+      clearInterval(this.sweeperTimer);
+      this.sweeperTimer = null;
+    }
   }
 
   @OnEvent(DOMAIN_EVENTS.ORDER_PLACED)
@@ -116,16 +157,17 @@ export class AlertsService implements OnModuleInit {
     );
     const stepsSec = parseEscalationStepsSec(rawConfig);
 
-    for (const step of ESCALATION_STEPS) {
-      const payload: EscalationJobPayload = {
+    const entries: EscalationBulkEntry[] = ESCALATION_STEPS.map((step) => ({
+      payload: {
         orderId: event.orderId,
         storeId: event.storeId,
         orderNumber: event.orderNumber,
         totalPaise: event.totalPaise,
         step,
-      };
-      await this.queueAdapter.enqueueStep(payload, stepsSec[step] * 1000);
-    }
+      },
+      delayMs: stepsSec[step] * 1000,
+    }));
+    await this.queueAdapter.enqueueStepsBulk(entries);
 
     appLogger.info(
       {
@@ -137,6 +179,136 @@ export class AlertsService implements OnModuleInit {
     );
 
     return stepsSec;
+  }
+
+  /**
+   * Safety sweeper that recovers PLACED orders whose escalation jobs were lost due to
+   * a Valkey outage or API crash right after order creation.
+   */
+  async reconcileOrphanedPlacedOrders(now: Date = new Date()): Promise<OrphanReconciliationSummary> {
+    if (this.isReconciling) {
+      return { scanned: 0, rescheduled: 0, autoDeclined: 0 };
+    }
+    this.isReconciling = true;
+
+    const summary: OrphanReconciliationSummary = {
+      scanned: 0,
+      rescheduled: 0,
+      autoDeclined: 0,
+    };
+
+    try {
+      const cutoff = new Date(now.getTime() - ORPHAN_PLACED_GRACE_MS);
+      const candidates = await this.prisma.withSystem((tx) =>
+        tx.order.findMany({
+          where: {
+            status: 'PLACED',
+            placedAt: { lte: cutoff },
+          },
+          select: {
+            id: true,
+            storeId: true,
+            orderNumber: true,
+            totalPaise: true,
+            placedAt: true,
+            store: { select: { city: true } },
+          },
+          orderBy: { placedAt: 'asc' },
+          take: ORPHAN_BATCH_LIMIT,
+        }),
+      );
+
+      summary.scanned = candidates.length;
+
+      for (const order of candidates) {
+        try {
+          const rawConfig = await this.featureFlags.resolveFlagValue(
+            'order_escalation_config',
+            order.storeId,
+            order.store?.city,
+            { stepsSec: [...DEFAULT_ESCALATION_STEPS_SEC] },
+          );
+          const stepsSec = parseEscalationStepsSec(rawConfig);
+          const elapsedMs = Math.max(0, now.getTime() - order.placedAt.getTime());
+
+          if (elapsedMs >= stepsSec[4] * 1000) {
+            const declineRes = await this.processEscalationJob({
+              orderId: order.id,
+              storeId: order.storeId,
+              orderNumber: order.orderNumber,
+              totalPaise: order.totalPaise,
+              step: 4,
+            });
+            if (declineRes.executed) {
+              summary.autoDeclined += 1;
+            }
+            continue;
+          }
+
+          const hasPending = await this.queueAdapter.hasPendingOrderJobs(order.id);
+          if (hasPending) {
+            continue;
+          }
+
+          const existingLogs = await this.prisma.withStore(order.storeId, (tx) =>
+            tx.messageLog.findMany({
+              where: { orderId: order.id },
+              select: { templateKey: true },
+            }),
+          );
+          const sentTemplates = new Set(existingLogs.map((log) => log.templateKey));
+
+          const entries: EscalationBulkEntry[] = [];
+          for (const step of ESCALATION_STEPS) {
+            if (
+              (step === 0 && sentTemplates.has('NEW_ORDER_STEP_0')) ||
+              (step === 1 && sentTemplates.has('NEW_ORDER_STEP_1')) ||
+              (step === 2 && sentTemplates.has('ORDER_ALERT_NUDGE')) ||
+              (step === 3 && sentTemplates.has('ORDER_ALERT_CALL'))
+            ) {
+              continue;
+            }
+
+            entries.push({
+              payload: {
+                orderId: order.id,
+                storeId: order.storeId,
+                orderNumber: order.orderNumber,
+                totalPaise: order.totalPaise,
+                step,
+              },
+              delayMs: Math.max(0, stepsSec[step] * 1000 - elapsedMs),
+            });
+          }
+
+          if (entries.length > 0) {
+            await this.queueAdapter.enqueueStepsBulk(entries);
+            summary.rescheduled += 1;
+            appLogger.warn(
+              {
+                orderId: order.id,
+                storeId: order.storeId,
+                rescheduledSteps: entries.map((e) => e.payload.step),
+              },
+              'Reconciled orphaned PLACED order by rescheduling missing escalation steps',
+            );
+          }
+        } catch (error) {
+          appLogger.error(
+            {
+              orderId: order.id,
+              storeId: order.storeId,
+              err: error instanceof Error ? error.message : 'Unknown reconciliation error',
+            },
+            'Failed to reconcile orphaned PLACED order',
+          );
+        }
+      }
+    } finally {
+      this.isReconciling = false;
+    }
+
+    return summary;
   }
 
   async cancelEscalation(orderId: string): Promise<number> {
@@ -396,33 +568,6 @@ export class AlertsService implements OnModuleInit {
       };
     }
 
-    const storeContext = await this.loadStoreAlertContext(payload.storeId);
-    if (storeContext && storeContext.fcmTokens.length > 0) {
-      const fcmRes = await this.fcmProvider.sendHighPriorityData({
-        tokens: storeContext.fcmTokens,
-        data: {
-          type: 'CANCEL_ALARM',
-          orderId: payload.orderId,
-          storeId: payload.storeId,
-          reason: 'DECLINED_TIMEOUT',
-        },
-      });
-
-      await this.prisma.withStore(payload.storeId, (tx) =>
-        tx.messageLog.create({
-          data: {
-            storeId: payload.storeId,
-            orderId: payload.orderId,
-            channel: 'FCM',
-            templateKey: 'CANCEL_ALARM',
-            recipientMasked: maskPhone(storeContext.phone),
-            status: fcmRes.delivered ? 'SENT' : 'FAILED',
-            providerMessageId: fcmRes.providerMessageId,
-          },
-        }),
-      );
-    }
-
     const statusEvent: OrderStatusChangedEvent = {
       orderId: payload.orderId,
       storeId: payload.storeId,
@@ -432,6 +577,44 @@ export class AlertsService implements OnModuleInit {
       updatedAt: now.toISOString(),
     };
     this.eventEmitter.emit(DOMAIN_EVENTS.ORDER_STATUS_CHANGED, statusEvent);
+
+    try {
+      const storeContext = await this.loadStoreAlertContext(payload.storeId);
+      if (storeContext && storeContext.fcmTokens.length > 0) {
+        const fcmRes = await this.fcmProvider.sendHighPriorityData({
+          tokens: storeContext.fcmTokens,
+          data: {
+            type: 'CANCEL_ALARM',
+            orderId: payload.orderId,
+            storeId: payload.storeId,
+            reason: 'DECLINED_TIMEOUT',
+          },
+        });
+
+        await this.prisma.withStore(payload.storeId, (tx) =>
+          tx.messageLog.create({
+            data: {
+              storeId: payload.storeId,
+              orderId: payload.orderId,
+              channel: 'FCM',
+              templateKey: 'CANCEL_ALARM',
+              recipientMasked: maskPhone(storeContext.phone),
+              status: fcmRes.delivered ? 'SENT' : 'FAILED',
+              providerMessageId: fcmRes.providerMessageId,
+            },
+          }),
+        );
+      }
+    } catch (error) {
+      appLogger.warn(
+        {
+          orderId: payload.orderId,
+          storeId: payload.storeId,
+          err: error instanceof Error ? error.message : 'Unknown CANCEL_ALARM error',
+        },
+        'Failed to dispatch or log CANCEL_ALARM after auto-decline',
+      );
+    }
 
     appLogger.info(
       { orderId: payload.orderId, storeId: payload.storeId },
