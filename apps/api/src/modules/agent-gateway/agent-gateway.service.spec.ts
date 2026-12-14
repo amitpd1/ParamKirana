@@ -606,6 +606,24 @@ describe('B-05 AgentGatewayService security & policy engine', () => {
   it('identifies only agent_action_id unique violations and fingerprints requests stably', () => {
     expect(isAgentActionIdUniqueViolation(uniqueViolation(['agent_action_id']))).toBe(true);
     expect(
+      isAgentActionIdUniqueViolation(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed on the (not available)', {
+          code: 'P2002',
+          clientVersion: '6.1.0',
+          meta: { modelName: 'AuditLog' },
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      isAgentActionIdUniqueViolation(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed on the (not available)', {
+          code: 'P2002',
+          clientVersion: '6.1.0',
+          meta: { modelName: 'StoreProduct' },
+        }),
+      ),
+    ).toBe(false);
+    expect(
       isAgentActionIdUniqueViolation(uniqueViolation(['store_id', 'master_product_id'])),
     ).toBe(false);
     expect(isAgentActionIdUniqueViolation(new Error('boom'))).toBe(false);
