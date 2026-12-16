@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/alerts/order_alarm_bridge.dart';
 import '../../core/auth/token_storage.dart';
 import '../../core/db/owner_database.dart';
 import '../../core/feature_flags.dart';
@@ -86,20 +87,36 @@ class AuthController extends StateNotifier<AuthState> {
     required TokenStorage tokenStorage,
     required OwnerDatabase database,
     required OfflineSyncEngine syncEngine,
+    OrderAlarmBridge? alarmBridge,
     SafeLogger? logger,
     AuthState? initialState,
   })  : _api = api,
         _tokenStorage = tokenStorage,
         _db = database,
         _syncEngine = syncEngine,
+        _alarmBridge = alarmBridge,
         _logger = logger ?? SafeLogger(),
-        super(initialState ?? const AuthState());
+        super(initialState ?? const AuthState()) {
+    _fcmTokenSub = _alarmBridge?.fcmTokenRefreshes.listen((token) {
+      if (state.status == AuthStatus.authenticated) {
+        unawaited(syncDevicePushToken(overrideToken: token));
+      }
+    });
+  }
 
   final OwnerApiGateway _api;
   final TokenStorage _tokenStorage;
   final OwnerDatabase _db;
   final OfflineSyncEngine _syncEngine;
+  final OrderAlarmBridge? _alarmBridge;
   final SafeLogger _logger;
+  StreamSubscription<String>? _fcmTokenSub;
+
+  @override
+  void dispose() {
+    unawaited(_fcmTokenSub?.cancel() ?? Future<void>.value());
+    super.dispose();
+  }
 
   Future<void> bootstrap() async {
     final savedLocale = await _tokenStorage.readLocaleCode();
@@ -135,6 +152,7 @@ class AuthController extends StateNotifier<AuthState> {
     );
 
     _syncEngine.startAutoSync(storeId);
+    unawaited(syncDevicePushToken());
     await _loadStoreOverviewSilently(storeId);
   }
 
@@ -214,6 +232,7 @@ class AuthController extends StateNotifier<AuthState> {
         clearOtp: true,
       );
       _syncEngine.startAutoSync(storeId);
+      unawaited(syncDevicePushToken());
       unawaited(_loadStoreOverviewSilently(storeId));
       return true;
     } on OwnerApiException catch (err) {
@@ -257,6 +276,7 @@ class AuthController extends StateNotifier<AuthState> {
     );
 
     _syncEngine.startAutoSync(store.id);
+    unawaited(syncDevicePushToken());
     unawaited(_loadStoreOverviewSilently(store.id));
   }
 
@@ -302,6 +322,59 @@ class AuthController extends StateNotifier<AuthState> {
     final storeId = state.storeOverview?.store.id ?? state.session?.user.storeId;
     if (storeId == null || storeId.isEmpty) return;
     await _loadStoreOverviewSilently(storeId);
+  }
+
+  /// Fetches the current FCM token & device capability info from Android and
+  /// registers it with `POST /api/v1/owner/device-token`. Safe to call offline.
+  Future<bool> syncDevicePushToken({String? overrideToken}) async {
+    final session = state.session ?? await _tokenStorage.readSession();
+    final bridge = _alarmBridge;
+    if (session == null || bridge == null || session.deviceId.isEmpty) {
+      return false;
+    }
+
+    try {
+      final info = await bridge.getDevicePushRegistrationInfo();
+      final token = (overrideToken ?? info.fcmToken)?.trim();
+      if (token == null || token.length < 10) {
+        return false;
+      }
+      await _api.registerDeviceToken(
+        deviceId: session.deviceId,
+        fcmToken: token,
+        platform: 'ANDROID',
+        ramMb: info.ramMb,
+        androidApiLevel: info.androidApiLevel,
+        abi: info.abi,
+        manufacturer: info.manufacturer,
+      );
+      _logger.info('Registered owner device push token', {
+        'deviceId': session.deviceId,
+        'androidApiLevel': info.androidApiLevel,
+      });
+      return true;
+    } catch (err) {
+      _logger.warn('Device push token registration deferred', {
+        'err': err.toString(),
+      });
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>> exportPersonalData() async {
+    return _api.exportPersonalData();
+  }
+
+  Future<void> deleteAccount() async {
+    await _api.deleteAccount();
+    await _syncEngine.stopAutoSync();
+    await _tokenStorage.clearSession();
+    await _db.clearAllLocalData();
+    if (!mounted) return;
+    state = AuthState(
+      status: AuthStatus.unauthenticated,
+      localeCode: state.localeCode,
+    );
   }
 
   Future<void> logout() async {

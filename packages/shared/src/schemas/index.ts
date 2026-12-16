@@ -80,6 +80,7 @@ export const OtpRequestSchema = z.object({
 export const OtpVerifySchema = z.object({
   phone: IndianPhoneSchema,
   code: z.string().regex(/^\d{6}$/, 'OTP must be 6 digits'),
+  purpose: z.enum(['LOGIN', 'CHECKOUT']).default('LOGIN'),
   deviceId: z.string().min(4).max(128),
   platform: z.enum(['WEB', 'ANDROID', 'IOS']).default('WEB'),
   consentVersion: z.string().min(1).max(32).default('1.0'),

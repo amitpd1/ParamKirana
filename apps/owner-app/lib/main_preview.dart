@@ -387,6 +387,16 @@ class _PreviewAlarmBridge implements OrderAlarmBridge {
   Future<bool> openBatterySettings() async => true;
 
   @override
+  Future<DevicePushRegistrationInfo> getDevicePushRegistrationInfo() async =>
+      const DevicePushRegistrationInfo(
+        fcmToken: 'preview-fcm-token-123456',
+        ramMb: 4096,
+        androidApiLevel: 34,
+        abi: 'arm64-v8a',
+        manufacturer: 'Xiaomi',
+      );
+
+  @override
   void dispose() {
     unawaited(_incoming.close());
     unawaited(_cancelled.close());
@@ -813,6 +823,22 @@ class _PreviewApiGateway implements OwnerApiGateway {
 
   @override
   Future<void> logout() async {}
+
+  @override
+  Future<Map<String, dynamic>> exportPersonalData() async => {
+        'exportedAtUtc': DateTime.now().toUtc().toIso8601String(),
+        'user': {
+          'id': 'owner-preview-1',
+          'role': 'OWNER',
+          'phoneMasked': '98XXXX3210',
+        },
+        'ownedStores': [
+          {'id': _store.id, 'slug': _store.slug, 'name': _store.name},
+        ],
+      };
+
+  @override
+  Future<void> deleteAccount() async {}
 
   @override
   Future<void> registerDeviceToken({

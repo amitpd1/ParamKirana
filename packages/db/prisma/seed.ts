@@ -366,6 +366,12 @@ const SERIES_TIERS = [
 ] as const;
 
 async function main(): Promise<void> {
+  if (process.env['NODE_ENV'] === 'production') {
+    throw new Error(
+      'Refusing to run dev seed.ts in NODE_ENV=production. Use `prisma migrate deploy` for schema and RLS policies.',
+    );
+  }
+
   const migrationUrl = process.env['DATABASE_MIGRATION_URL'] ?? process.env['DATABASE_URL'];
   const prisma = new PrismaClient({
     ...(migrationUrl ? { datasources: { db: { url: migrationUrl } } } : {}),

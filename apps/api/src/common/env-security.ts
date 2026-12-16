@@ -69,7 +69,47 @@ export function isDevToolsEnabled(env: NodeJS.ProcessEnv = process.env): boolean
   return isLocalDevOrTest(env) && env['ENABLE_DEV_TOOLS'] === 'true';
 }
 
+export type ExternalProviderKind =
+  | 'SMS_PROVIDER'
+  | 'FCM_PROVIDER'
+  | 'WHATSAPP_PROVIDER'
+  | 'VOICE_CALL_PROVIDER';
+
+const EXTERNAL_PROVIDER_ENV_VARS: readonly ExternalProviderKind[] = [
+  'SMS_PROVIDER',
+  'FCM_PROVIDER',
+  'WHATSAPP_PROVIDER',
+  'VOICE_CALL_PROVIDER',
+];
+
+/**
+ * Resolves a pluggable provider name from env and blocks 'mock' providers outside
+ * development/test so staging/production can never silently drop OTPs or order alerts.
+ */
+export function resolveExternalProviderName(
+  envVarName: ExternalProviderKind,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const raw = env[envVarName]?.trim().toLowerCase() ?? '';
+  if (isLocalDevOrTest(env)) {
+    return raw.length > 0 ? raw : 'mock';
+  }
+  if (raw.length === 0 || raw === 'mock') {
+    throw new Error(
+      `${envVarName} cannot be unset or "mock" outside development/test environments. Configure a production provider adapter before deploying.`,
+    );
+  }
+  return raw;
+}
+
+export function validateExternalProvidersConfig(env: NodeJS.ProcessEnv = process.env): void {
+  for (const key of EXTERNAL_PROVIDER_ENV_VARS) {
+    resolveExternalProviderName(key, env);
+  }
+}
+
 export function validateRuntimeSecurityConfig(env: NodeJS.ProcessEnv = process.env): void {
   resolveJwtSecret(undefined, env);
   resolveDeliveryLinkSecret(undefined, env);
+  validateExternalProvidersConfig(env);
 }

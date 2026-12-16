@@ -48,10 +48,10 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y postgresql-client
           PGPASSWORD=paramkirana_admin_dev psql -h localhost -U paramkirana_admin -d paramkirana -f infra/postgres/init/01-init-roles.sql
-      - name: Push Prisma schema & run seed + RLS policies
+      - name: Apply Prisma migrations (schema + RLS) & run dev seed
         run: |
           pnpm --filter @paramkirana/db db:generate
-          pnpm --filter @paramkirana/db db:push --skip-generate
+          pnpm --filter @paramkirana/db db:migrate
           pnpm --filter @paramkirana/db db:seed
       - run: pnpm build
       - run: pnpm lint

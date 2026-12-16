@@ -109,6 +109,40 @@ class OrderAlarmPayload {
 }
 
 @immutable
+class DevicePushRegistrationInfo {
+  const DevicePushRegistrationInfo({
+    this.fcmToken,
+    this.ramMb,
+    this.androidApiLevel,
+    this.abi,
+    this.manufacturer,
+  });
+
+  final String? fcmToken;
+  final int? ramMb;
+  final int? androidApiLevel;
+  final String? abi;
+  final String? manufacturer;
+
+  factory DevicePushRegistrationInfo.fromMap(Map<Object?, Object?>? raw) {
+    if (raw == null) {
+      return const DevicePushRegistrationInfo();
+    }
+    final token = (raw['fcmToken'] as String?)?.trim();
+    final abi = (raw['abi'] as String?)?.trim();
+    final manufacturer = (raw['manufacturer'] as String?)?.trim();
+    return DevicePushRegistrationInfo(
+      fcmToken: (token != null && token.isNotEmpty) ? token : null,
+      ramMb: (raw['ramMb'] as num?)?.toInt(),
+      androidApiLevel: (raw['androidApiLevel'] as num?)?.toInt(),
+      abi: (abi != null && abi.isNotEmpty) ? abi : null,
+      manufacturer:
+          (manufacturer != null && manufacturer.isNotEmpty) ? manufacturer : null,
+    );
+  }
+}
+
+@immutable
 class OrderAlarmCancellation {
   const OrderAlarmCancellation({
     this.orderId,

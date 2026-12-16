@@ -8,12 +8,15 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.paramkirana.owner.MainActivity
@@ -28,6 +31,10 @@ class OrderAlarmService : Service() {
     private var vibrator: Vibrator? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var activeOrderId: String? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val autoStopRunnable = Runnable {
+        stopAlarmAndSelf(orderId = activeOrderId, reason = "AUTO_STOP_TIMEOUT")
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -38,6 +45,8 @@ class OrderAlarmService : Service() {
                 if (order != null) {
                     startRingingForOrder(order)
                 } else {
+                    // Always satisfy Android's startForegroundService() contract before stopping.
+                    promoteMinimalForegroundBeforeStop()
                     stopAlarmAndSelf(orderId = null, reason = "INVALID_INTENT")
                 }
             }
@@ -48,7 +57,8 @@ class OrderAlarmService : Service() {
             }
             else -> {
                 if (!OrderAlarmEventBus.isRinging()) {
-                    stopSelf()
+                    promoteMinimalForegroundBeforeStop()
+                    stopAlarmAndSelf(orderId = null, reason = "UNKNOWN_ACTION")
                 }
             }
         }
@@ -59,8 +69,31 @@ class OrderAlarmService : Service() {
         OrderAlarmChannelFactory.ensureChannel(this)
         activeOrderId = order.orderId
 
-        val notification = buildAlarmNotification(order)
-        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val notification = buildAlarmNotification(this, order)
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, resolveServiceType())
+
+        acquireBoundedWakeLock()
+        startLoopingBell()
+        startLoopingVibration()
+        scheduleAutoStopTimeout()
+        OrderAlarmEventBus.markAlarmStarted(order)
+    }
+
+    private fun promoteMinimalForegroundBeforeStop() {
+        runCatching {
+            OrderAlarmChannelFactory.ensureChannel(this)
+            val notification = NotificationCompat.Builder(this, OrderAlarmChannelFactory.CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_order_bell)
+                .setContentTitle("ParamKirana")
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setSilent(true)
+                .build()
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, resolveServiceType())
+        }
+    }
+
+    private fun resolveServiceType(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -68,13 +101,11 @@ class OrderAlarmService : Service() {
         } else {
             0
         }
+    }
 
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
-
-        acquireBoundedWakeLock()
-        startLoopingBell()
-        startLoopingVibration()
-        OrderAlarmEventBus.markAlarmStarted(order)
+    private fun scheduleAutoStopTimeout() {
+        mainHandler.removeCallbacks(autoStopRunnable)
+        mainHandler.postDelayed(autoStopRunnable, MAX_ALARM_DURATION_MS)
     }
 
     private fun stopAlarmAndSelf(orderId: String?, reason: String?) {
@@ -83,62 +114,13 @@ class OrderAlarmService : Service() {
             return
         }
 
+        mainHandler.removeCallbacks(autoStopRunnable)
         releaseMediaAndVibration()
         releaseWakeLock()
         activeOrderId = null
         OrderAlarmEventBus.markAlarmStopped(orderId ?: current, reason)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
-    }
-
-    private fun buildAlarmNotification(order: FcmOrderAlarmMessage.NewOrder): Notification {
-        val formattedTotal = OrderAlarmPayloadParser.formatInrFromPaise(order.totalPaise)
-        val title = "New Order #${order.orderNumber} ($formattedTotal)"
-        val body = if (order.escalationStep > 0) {
-            "Reminder: Customer is waiting. Tap now to accept or reject."
-        } else {
-            "Tap to open and accept this order."
-        }
-
-        val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            action = ACTION_OPEN_ALARM_ORDER
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_ORDER_ID, order.orderId)
-            putExtra(EXTRA_ORDER_NUMBER, order.orderNumber)
-            putExtra(EXTRA_TOTAL_PAISE, order.totalPaise)
-            putExtra(EXTRA_STORE_ID, order.storeId)
-            putExtra(EXTRA_ESCALATION_STEP, order.escalationStep)
-        }
-
-        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val openPendingIntent = PendingIntent.getActivity(this, 1001, openAppIntent, pendingFlags)
-
-        val silenceIntent = Intent(this, OrderAlarmActionReceiver::class.java).apply {
-            action = OrderAlarmActionReceiver.ACTION_SILENCE_ALARM
-            putExtra(EXTRA_ORDER_ID, order.orderId)
-        }
-        val silencePendingIntent = PendingIntent.getBroadcast(
-            this,
-            1002,
-            silenceIntent,
-            pendingFlags,
-        )
-
-        return NotificationCompat.Builder(this, OrderAlarmChannelFactory.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_order_bell)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setContentIntent(openPendingIntent)
-            .setFullScreenIntent(openPendingIntent, true)
-            .addAction(0, "Silence Bell", silencePendingIntent)
-            .build()
     }
 
     private fun startLoopingBell() {
@@ -217,6 +199,7 @@ class OrderAlarmService : Service() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(autoStopRunnable)
         releaseMediaAndVibration()
         releaseWakeLock()
         super.onDestroy()
@@ -225,6 +208,7 @@ class OrderAlarmService : Service() {
     companion object {
         const val NOTIFICATION_ID = 40701
         const val MAX_WAKE_LOCK_MS = 5L * 60L * 1000L
+        const val MAX_ALARM_DURATION_MS = 5L * 60L * 1000L
 
         const val ACTION_START_ALARM = "com.paramkirana.owner.action.START_ORDER_ALARM"
         const val ACTION_STOP_ALARM = "com.paramkirana.owner.action.STOP_ORDER_ALARM"
@@ -258,23 +242,103 @@ class OrderAlarmService : Service() {
                 }
             }
 
-        fun startForOrder(context: Context, order: FcmOrderAlarmMessage.NewOrder) {
-            ContextCompat.startForegroundService(context, buildStartIntent(context, order))
+        fun buildAlarmNotification(
+            context: Context,
+            order: FcmOrderAlarmMessage.NewOrder,
+        ): Notification {
+            val formattedTotal = OrderAlarmPayloadParser.formatInrFromPaise(order.totalPaise)
+            val title = "New Order #${order.orderNumber} ($formattedTotal)"
+            val body = if (order.escalationStep > 0) {
+                "Reminder: Customer is waiting. Tap now to accept or reject."
+            } else {
+                "Tap to open and accept this order."
+            }
+
+            val openAppIntent = Intent(context, MainActivity::class.java).apply {
+                action = ACTION_OPEN_ALARM_ORDER
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_ORDER_ID, order.orderId)
+                putExtra(EXTRA_ORDER_NUMBER, order.orderNumber)
+                putExtra(EXTRA_TOTAL_PAISE, order.totalPaise)
+                putExtra(EXTRA_STORE_ID, order.storeId)
+                putExtra(EXTRA_ESCALATION_STEP, order.escalationStep)
+            }
+
+            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val openPendingIntent = PendingIntent.getActivity(context, 1001, openAppIntent, pendingFlags)
+
+            val silenceIntent = Intent(context, OrderAlarmActionReceiver::class.java).apply {
+                action = OrderAlarmActionReceiver.ACTION_SILENCE_ALARM
+                putExtra(EXTRA_ORDER_ID, order.orderId)
+            }
+            val silencePendingIntent = PendingIntent.getBroadcast(
+                context,
+                1002,
+                silenceIntent,
+                pendingFlags,
+            )
+
+            return NotificationCompat.Builder(context, OrderAlarmChannelFactory.CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_order_bell)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setContentIntent(openPendingIntent)
+                .setFullScreenIntent(openPendingIntent, true)
+                .addAction(0, "Silence Bell", silencePendingIntent)
+                .build()
         }
 
         /**
-         * Safely stops the alarm service only if currently ringing, avoiding Android 12+
-         * BackgroundServiceStartNotAllowedException when a CANCEL_ALARM push arrives late.
+         * Starts the foreground alarm service for [order]. If Android 12+ rejects background
+         * FGS launch (e.g. ForegroundServiceStartNotAllowedException), falls back to posting
+         * the high-priority alarm notification directly without crashing the FCM service.
+         */
+        fun startForOrder(context: Context, order: FcmOrderAlarmMessage.NewOrder) {
+            runCatching {
+                ContextCompat.startForegroundService(context, buildStartIntent(context, order))
+            }.onFailure {
+                runCatching {
+                    OrderAlarmChannelFactory.ensureChannel(context)
+                    NotificationManagerCompat.from(context)
+                        .notify(NOTIFICATION_ID, buildAlarmNotification(context, order))
+                }
+                OrderAlarmEventBus.markAlarmStarted(order)
+            }
+        }
+
+        /**
+         * Safely stops the alarm service only if currently ringing for [orderId] (or any order
+         * when [orderId] is null), avoiding Android 12+ BackgroundServiceStartNotAllowedException
+         * and ensuring a late CANCEL_ALARM for an older order never silences a newer live alarm.
          */
         fun stopIfActive(context: Context, orderId: String?, reason: String? = null) {
+            val active = OrderAlarmEventBus.getActiveOrder()
+            if (orderId != null && active != null && active.orderId != orderId) {
+                return
+            }
+
             if (!OrderAlarmEventBus.isRinging()) {
                 OrderAlarmEventBus.markAlarmStopped(orderId, reason)
                 return
             }
+
             runCatching {
                 context.startService(buildStopIntent(context, orderId, reason))
             }.onFailure {
+                // Re-verify active order before stopping the service directly on Android 12+ fallback.
+                val latest = OrderAlarmEventBus.getActiveOrder()
+                if (orderId != null && latest != null && latest.orderId != orderId) {
+                    return
+                }
                 OrderAlarmEventBus.markAlarmStopped(orderId, reason)
+                runCatching { NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID) }
                 context.stopService(Intent(context, OrderAlarmService::class.java))
             }
         }

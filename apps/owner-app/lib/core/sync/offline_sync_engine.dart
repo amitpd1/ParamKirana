@@ -102,8 +102,11 @@ class OfflineSyncEngine {
   Future<void> stopAutoSync() async {
     _autoSyncStoreId = null;
     _cancelRetryTimer();
-    await _connectivitySub?.cancel();
+    final sub = _connectivitySub;
     _connectivitySub = null;
+    if (sub != null) {
+      unawaited(sub.cancel());
+    }
   }
 
   /// Optimistically updates local price in Drift and queues a FIFO mutation.

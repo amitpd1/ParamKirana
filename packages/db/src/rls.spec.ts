@@ -97,7 +97,20 @@ describe('RLS helper input validation & SQL splitting', () => {
     expect(statements.length).toBe(12);
     expect(statements[0]).toContain('CREATE EXTENSION IF NOT EXISTS pg_trgm');
     expect(statements.some((s) => s.startsWith('DO $$'))).toBe(true);
+    expect(statements.some((s) => s.includes("'ad_events'"))).toBe(true);
     expect(statements[statements.length - 1]).toContain('CREATE POLICY tenant_isolation_policy ON audit_logs');
+  });
+
+  it('ships RLS policies and trigram indexes inside versioned Prisma migrations', () => {
+    const migrationSql = readFileSync(
+      resolve(__dirname, '../prisma/migrations/20261216000000_init_schema_and_rls/migration.sql'),
+      'utf-8',
+    );
+    expect(migrationSql).toContain('CREATE TABLE "users"');
+    expect(migrationSql).toContain('CREATE EXTENSION IF NOT EXISTS pg_trgm');
+    expect(migrationSql).toContain("'ad_events'");
+    expect(migrationSql).toContain('FORCE ROW LEVEL SECURITY');
+    expect(migrationSql).toContain('CREATE POLICY tenant_isolation_policy ON audit_logs');
   });
 
   it('passes DATABASE_URL and CI through turbo.json test env so CI runs live RLS suites', () => {

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:paramkirana_owner/app.dart';
 import 'package:paramkirana_owner/core/auth/token_storage.dart';
 import 'package:paramkirana_owner/core/db/database_connection.dart';
 import 'package:paramkirana_owner/core/db/owner_database.dart';
+import 'package:paramkirana_owner/core/logging/safe_logger.dart';
 import 'package:paramkirana_owner/core/models/owner_models.dart';
 import 'package:paramkirana_owner/core/providers/app_providers.dart';
 import 'package:paramkirana_owner/core/sync/connectivity_monitor.dart';
@@ -295,19 +297,39 @@ void main() {
     final db = OwnerDatabase(openInMemoryDatabaseConnection());
     final connectivity = ManualConnectivityMonitor(initialOnline: false);
     final api = FakeOwnerApiGateway();
+    final tokenStorage = _authenticatedStorage();
     final alarmBridge = FakeOrderAlarmBridge();
     final shareService = FakeOrderShareService();
+    final capturedLogs = <String>[];
+    String? copiedClipboardText;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        final args = call.arguments as Map<Object?, Object?>?;
+        copiedClipboardText = args?['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
 
     try {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             ownerApiProvider.overrideWithValue(api),
-            tokenStorageProvider.overrideWithValue(_authenticatedStorage()),
+            tokenStorageProvider.overrideWithValue(tokenStorage),
             ownerDatabaseProvider.overrideWithValue(db),
             connectivityMonitorProvider.overrideWithValue(connectivity),
             orderAlarmBridgeProvider.overrideWithValue(alarmBridge),
             orderShareServiceProvider.overrideWithValue(shareService),
+            safeLoggerProvider.overrideWithValue(
+              SafeLogger(
+                sink: (line, {required level}) => capturedLogs.add(line),
+              ),
+            ),
           ],
           child: const ParamKiranaOwnerApp(),
         ),
@@ -382,7 +404,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(shareService.dialedPhones, hasLength(1));
 
-      // DPDP Data & Privacy controls
+      // Verify FCM push token was registered on bootstrap and updates on token refresh
+      expect(api.registeredDeviceTokens, isNotEmpty);
+      expect(
+        api.registeredDeviceTokens.first['fcmToken'],
+        'fcm-test-device-token-123456',
+      );
+      expect(api.registeredDeviceTokens.first['ramMb'], 4096);
+      alarmBridge.emitFcmTokenRefresh('fcm-rotated-token-987654');
+      await tester.pumpAndSettle();
+      expect(
+        api.registeredDeviceTokens.last['fcmToken'],
+        'fcm-rotated-token-987654',
+      );
+
+      // DPDP Data & Privacy controls call real backend export & deletion endpoints
       await tester.scrollUntilVisible(
         find.byKey(const Key('more_privacy_tile')),
         200,
@@ -393,15 +429,35 @@ void main() {
       await tester.tap(find.byKey(const Key('more_privacy_tile')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('dpdp_export_button')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('dpdp_export_button')));
+      await tester.pumpAndSettle();
+      expect(api.dataExportCalls, 1);
+      expect(copiedClipboardText, contains('98XXXX3210'));
+
+      // Let export SnackBar clear before tapping the delete button below it
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(
+        find.byKey(const Key('dpdp_delete_account_button')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('dpdp_delete_account_button')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('dpdp_delete_confirm_button')));
       await tester.pumpAndSettle();
+      // Flush async deletion chain (API -> stopAutoSync -> clearSession -> Drift wipe -> pop)
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+      expect(api.deleteAccountCalls, 1);
       expect(
-        find.byKey(const Key('dpdp_delete_requested_banner')),
-        findsOneWidget,
+        capturedLogs.where((l) => l.contains('deletion failed')),
+        isEmpty,
+        reason: 'Logs: $capturedLogs',
       );
+      expect(await tokenStorage.readSession(), isNull);
+      // Session cleared & returned to AuthScreen
+      expect(find.byKey(const Key('auth_phone_input')), findsOneWidget);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

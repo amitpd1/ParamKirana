@@ -52,6 +52,10 @@ abstract class OwnerApiGateway {
 
   Future<void> logout();
 
+  Future<Map<String, dynamic>> exportPersonalData();
+
+  Future<void> deleteAccount();
+
   Future<void> registerDeviceToken({
     required String deviceId,
     required String fcmToken,
@@ -270,6 +274,23 @@ class OwnerApiClient implements OwnerApiGateway {
     } finally {
       await _tokenStorage.clearSession();
     }
+  }
+
+  @override
+  Future<Map<String, dynamic>> exportPersonalData() async {
+    return _guard(() async {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/me/data-export',
+      );
+      return response.data ?? const <String, dynamic>{};
+    });
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    await _guard(() async {
+      await _dio.delete<Map<String, dynamic>>('/api/v1/me/account');
+    });
   }
 
   @override

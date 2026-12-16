@@ -49,6 +49,9 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
   final List<Map<String, dynamic>> transitionStatusCalls = [];
   final List<Map<String, dynamic>> paymentReceivedCalls = [];
   final List<CreateCustomItemRequest> customItemRequests = [];
+  final List<Map<String, dynamic>> registeredDeviceTokens = [];
+  int dataExportCalls = 0;
+  int deleteAccountCalls = 0;
   TodayStoreSummary? dailySummaryOverride;
   int uploadedImageCount = 0;
   bool loggedOut = false;
@@ -131,6 +134,31 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
   }
 
   @override
+  Future<Map<String, dynamic>> exportPersonalData() async {
+    dataExportCalls += 1;
+    final store = ownerStoreOverview?.store ?? sampleStoreProfile();
+    return {
+      'exportedAtUtc': DateTime.utc(2026, 12, 16, 10, 0).toIso8601String(),
+      'user': {
+        'id': 'owner-1',
+        'role': 'OWNER',
+        'phoneMasked': '98XXXX3210',
+      },
+      'ownedStores': [
+        {'id': store.id, 'slug': store.slug, 'name': store.name},
+      ],
+      'consents': [
+        {'purpose': 'PRIVACY_POLICY', 'version': '1.0', 'granted': true},
+      ],
+    };
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    deleteAccountCalls += 1;
+  }
+
+  @override
   Future<void> registerDeviceToken({
     required String deviceId,
     required String fcmToken,
@@ -139,7 +167,17 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
     int? androidApiLevel,
     String? abi,
     String? manufacturer,
-  }) async {}
+  }) async {
+    registeredDeviceTokens.add({
+      'deviceId': deviceId,
+      'fcmToken': fcmToken,
+      'platform': platform,
+      if (ramMb != null) 'ramMb': ramMb,
+      if (androidApiLevel != null) 'androidApiLevel': androidApiLevel,
+      if (abi != null) 'abi': abi,
+      if (manufacturer != null) 'manufacturer': manufacturer,
+    });
+  }
 
   @override
   Future<CreateStoreResult> createStore(CreateStoreRequest request) async {
@@ -685,11 +723,19 @@ class FakeOrderAlarmBridge implements OrderAlarmBridge {
     this.healthStatus = const AlertHealthStatus.healthyDefault(),
     this.ringing = false,
     this.activeOrder,
+    this.pushRegistrationInfo = const DevicePushRegistrationInfo(
+      fcmToken: 'fcm-test-device-token-123456',
+      ramMb: 4096,
+      androidApiLevel: 34,
+      abi: 'arm64-v8a',
+      manufacturer: 'Xiaomi',
+    ),
   });
 
   AlertHealthStatus healthStatus;
   bool ringing;
   OrderAlarmPayload? activeOrder;
+  DevicePushRegistrationInfo pushRegistrationInfo;
 
   final List<OrderAlarmPayload> startedAlarms = [];
   final List<String?> stoppedOrderIds = [];
@@ -718,6 +764,17 @@ class FakeOrderAlarmBridge implements OrderAlarmBridge {
     _cancelledController.add(
       OrderAlarmCancellation(orderId: orderId, reason: reason),
     );
+  }
+
+  void emitFcmTokenRefresh(String token) {
+    pushRegistrationInfo = DevicePushRegistrationInfo(
+      fcmToken: token,
+      ramMb: pushRegistrationInfo.ramMb,
+      androidApiLevel: pushRegistrationInfo.androidApiLevel,
+      abi: pushRegistrationInfo.abi,
+      manufacturer: pushRegistrationInfo.manufacturer,
+    );
+    _fcmTokenController.add(token);
   }
 
   @override
@@ -781,6 +838,11 @@ class FakeOrderAlarmBridge implements OrderAlarmBridge {
   Future<bool> openBatterySettings() async {
     openBatteryCalls += 1;
     return true;
+  }
+
+  @override
+  Future<DevicePushRegistrationInfo> getDevicePushRegistrationInfo() async {
+    return pushRegistrationInfo;
   }
 
   @override
