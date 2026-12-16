@@ -53,28 +53,13 @@ class _ParamKiranaOwnerAppState extends ConsumerState<ParamKiranaOwnerApp> {
 
   @override
   Widget build(BuildContext context) {
-    final authState = ref.watch(authControllerProvider);
-    final flags = ref.watch(featureFlagsProvider);
-
-    Widget home;
-    if (widget.initialHomeOverride != null) {
-      home = widget.initialHomeOverride!;
-    } else {
-      switch (authState.status) {
-        case AuthStatus.loading:
-          home = const _BootstrapLoadingView();
-        case AuthStatus.unauthenticated:
-          home = const AuthScreen();
-        case AuthStatus.needsOnboarding:
-          home = const OnboardingWizardScreen();
-        case AuthStatus.authenticated:
-          home = OwnerHomeShell(flags: flags);
-      }
-    }
+    final localeCode = ref.watch(
+      authControllerProvider.select((s) => s.localeCode),
+    );
 
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
-      locale: Locale(authState.localeCode),
+      locale: Locale(localeCode),
       supportedLocales: const [
         Locale('en'),
         Locale('kn'),
@@ -94,8 +79,34 @@ class _ParamKiranaOwnerAppState extends ConsumerState<ParamKiranaOwnerApp> {
           labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
       ),
-      home: home,
+      home: widget.initialHomeOverride ?? const _AuthRootGate(),
     );
+  }
+}
+
+/// Switches the root route between loading, auth, onboarding, and home shell
+/// inside [MaterialApp]'s Navigator so auth changes (e.g. DPDP account deletion
+/// or session expiry from a pushed screen) always update the root route.
+class _AuthRootGate extends ConsumerWidget {
+  const _AuthRootGate();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authStatus = ref.watch(
+      authControllerProvider.select((s) => s.status),
+    );
+    final flags = ref.watch(featureFlagsProvider);
+
+    switch (authStatus) {
+      case AuthStatus.loading:
+        return const _BootstrapLoadingView();
+      case AuthStatus.unauthenticated:
+        return const AuthScreen();
+      case AuthStatus.needsOnboarding:
+        return const OnboardingWizardScreen();
+      case AuthStatus.authenticated:
+        return OwnerHomeShell(flags: flags);
+    }
   }
 }
 
@@ -119,15 +130,36 @@ class OwnerHomeShell extends ConsumerStatefulWidget {
   ConsumerState<OwnerHomeShell> createState() => _OwnerHomeShellState();
 }
 
-class _OwnerHomeShellState extends ConsumerState<OwnerHomeShell> {
+class _OwnerHomeShellState extends ConsumerState<OwnerHomeShell>
+    with WidgetsBindingObserver {
   int _selectedIndex = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Future.microtask(
       () => ref.read(alertHealthControllerProvider.notifier).refreshHealth(),
     );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(
+        ref.read(alertHealthControllerProvider.notifier).refreshHealth(),
+      );
+      unawaited(ref.read(ordersControllerProvider.notifier).refreshOrders());
+      unawaited(
+        ref.read(authControllerProvider.notifier).syncDevicePushToken(),
+      );
+    }
   }
 
   void _openBatteryGuide() {

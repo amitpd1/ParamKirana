@@ -187,5 +187,34 @@ void main() {
     expect(await bridge.getActiveAlarmOrder(), isNull);
     final health = await bridge.checkBatteryOptimization();
     expect(health.isHealthy, isTrue);
+    final pushInfo = await bridge.getDevicePushRegistrationInfo();
+    expect(pushInfo.fcmToken, isNull);
+  });
+
+  test('parses getDevicePushRegistrationInfo from native MethodChannel',
+      () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getDevicePushRegistrationInfo') {
+        return <String, Object?>{
+          'fcmToken': 'fcm-live-token-123456',
+          'ramMb': 6144,
+          'androidApiLevel': 34,
+          'abi': 'arm64-v8a',
+          'manufacturer': 'Samsung',
+        };
+      }
+      return null;
+    });
+
+    final bridge = MethodChannelOrderAlarmBridge();
+    addTearDown(bridge.dispose);
+
+    final info = await bridge.getDevicePushRegistrationInfo();
+    expect(info.fcmToken, 'fcm-live-token-123456');
+    expect(info.ramMb, 6144);
+    expect(info.androidApiLevel, 34);
+    expect(info.abi, 'arm64-v8a');
+    expect(info.manufacturer, 'Samsung');
   });
 }

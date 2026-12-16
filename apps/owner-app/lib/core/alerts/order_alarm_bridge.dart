@@ -19,6 +19,7 @@ abstract class OrderAlarmBridge {
   Future<bool> openOemAutostartSettings();
   Future<bool> openNotificationSettings();
   Future<bool> openBatterySettings();
+  Future<DevicePushRegistrationInfo> getDevicePushRegistrationInfo();
   void dispose();
 }
 
@@ -150,6 +151,20 @@ class MethodChannelOrderAlarmBridge implements OrderAlarmBridge {
   @override
   Future<bool> openBatterySettings() async {
     return _invokeBool('openBatterySettings');
+  }
+
+  @override
+  Future<DevicePushRegistrationInfo> getDevicePushRegistrationInfo() async {
+    try {
+      final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+        'getDevicePushRegistrationInfo',
+      );
+      return DevicePushRegistrationInfo.fromMap(raw);
+    } on MissingPluginException {
+      return const DevicePushRegistrationInfo();
+    } on PlatformException {
+      return const DevicePushRegistrationInfo();
+    }
   }
 
   Future<bool> _invokeBool(String method, [Object? arguments]) async {

@@ -1,9 +1,14 @@
 :8080 {
-  handle_path /api/* {
+  handle /api/* {
+    reverse_proxy host.docker.internal:4000
+  }
+
+  handle /socket.io/* {
     reverse_proxy host.docker.internal:4000
   }
 
   handle_path /uploads/* {
+    header X-Content-Type-Options "nosniff"
     root * /srv/uploads
     file_server
   }

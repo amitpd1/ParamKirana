@@ -129,4 +129,14 @@ class OrderAlarmPayloadTest {
         assertFalse(OrderAlarmEventBus.isRinging())
         assertNull(OrderAlarmEventBus.getActiveOrder())
     }
+
+    @Test
+    fun eventBusCachesFcmTokenBeforeListenerAttaches() {
+        assertNull(OrderAlarmEventBus.getLatestFcmToken())
+        OrderAlarmEventBus.notifyFcmToken("   ")
+        assertNull(OrderAlarmEventBus.getLatestFcmToken())
+
+        OrderAlarmEventBus.notifyFcmToken("  fcm-early-token-12345  ")
+        assertEquals("fcm-early-token-12345", OrderAlarmEventBus.getLatestFcmToken())
+    }
 }

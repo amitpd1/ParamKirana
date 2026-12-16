@@ -1,5 +1,6 @@
 package com.paramkirana.owner.alerts
 
+import android.app.ActivityManager
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
@@ -7,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationManagerCompat
+import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -48,6 +50,7 @@ class OrderAlarmMethodChannelHandler(
                 result.success(OemSettingsRouter.openNotificationSettings(context))
             "openBatterySettings" ->
                 result.success(OemSettingsRouter.openBatteryOptimizationSettings(context))
+            "getDevicePushRegistrationInfo" -> handleGetDevicePushRegistrationInfo(result)
             else -> result.notImplemented()
         }
     }
@@ -82,6 +85,51 @@ class OrderAlarmMethodChannelHandler(
             ?: "STOPPED_BY_FLUTTER"
         OrderAlarmService.stopIfActive(context, orderId, reason)
         result.success(true)
+    }
+
+    private fun handleGetDevicePushRegistrationInfo(result: MethodChannel.Result) {
+        val deviceInfo = buildDeviceCapabilityMap()
+        val cachedToken = OrderAlarmEventBus.getLatestFcmToken()
+        if (!cachedToken.isNullOrBlank()) {
+            result.success(deviceInfo + ("fcmToken" to cachedToken))
+            return
+        }
+
+        val taskStarted = runCatching {
+            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                val token = if (task.isSuccessful) task.result?.trim()?.takeIf { it.isNotEmpty() } else null
+                if (token != null) {
+                    OrderAlarmEventBus.notifyFcmToken(token)
+                }
+                mainHandler.post {
+                    result.success(deviceInfo + ("fcmToken" to token))
+                }
+            }
+        }.isSuccess
+
+        if (!taskStarted) {
+            result.success(deviceInfo + ("fcmToken" to null))
+        }
+    }
+
+    private fun buildDeviceCapabilityMap(): Map<String, Any?> {
+        val ramMb = runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val memInfo = ActivityManager.MemoryInfo()
+            if (am != null) {
+                am.getMemoryInfo(memInfo)
+                (memInfo.totalMem / (1024L * 1024L)).toInt().takeIf { it > 0 }
+            } else {
+                null
+            }
+        }.getOrNull()
+
+        return mapOf(
+            "ramMb" to ramMb,
+            "androidApiLevel" to Build.VERSION.SDK_INT,
+            "abi" to Build.SUPPORTED_ABIS.firstOrNull(),
+            "manufacturer" to Build.MANUFACTURER,
+        )
     }
 
     private fun buildAlertHealthMap(): Map<String, Any> {

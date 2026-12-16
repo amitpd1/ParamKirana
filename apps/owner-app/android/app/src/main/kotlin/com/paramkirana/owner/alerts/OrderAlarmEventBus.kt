@@ -13,10 +13,13 @@ object OrderAlarmEventBus {
     private val ringing = AtomicBoolean(false)
     private val activeOrderRef = AtomicReference<FcmOrderAlarmMessage.NewOrder?>(null)
     private val listenerRef = AtomicReference<OrderAlarmEventListener?>(null)
+    private val latestFcmTokenRef = AtomicReference<String?>(null)
 
     fun isRinging(): Boolean = ringing.get()
 
     fun getActiveOrder(): FcmOrderAlarmMessage.NewOrder? = activeOrderRef.get()
+
+    fun getLatestFcmToken(): String? = latestFcmTokenRef.get()
 
     fun setListener(listener: OrderAlarmEventListener?) {
         listenerRef.set(listener)
@@ -39,8 +42,10 @@ object OrderAlarmEventBus {
     }
 
     fun notifyFcmToken(token: String) {
-        if (token.isNotBlank()) {
-            listenerRef.get()?.onFcmTokenRefresh(token)
+        val cleaned = token.trim()
+        if (cleaned.isNotEmpty()) {
+            latestFcmTokenRef.set(cleaned)
+            listenerRef.get()?.onFcmTokenRefresh(cleaned)
         }
     }
 
@@ -48,5 +53,6 @@ object OrderAlarmEventBus {
         ringing.set(false)
         activeOrderRef.set(null)
         listenerRef.set(null)
+        latestFcmTokenRef.set(null)
     }
 }

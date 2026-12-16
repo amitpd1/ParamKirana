@@ -139,6 +139,7 @@ final authControllerProvider = StateNotifierProvider<AuthController, AuthState>(
       tokenStorage: ref.watch(tokenStorageProvider),
       database: ref.watch(ownerDatabaseProvider),
       syncEngine: ref.watch(offlineSyncEngineProvider),
+      alarmBridge: ref.watch(orderAlarmBridgeProvider),
       logger: ref.watch(safeLoggerProvider),
     );
     final expirySub = ref

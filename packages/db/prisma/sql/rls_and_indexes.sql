@@ -39,7 +39,8 @@ DECLARE
     'order_events',
     'payment_records',
     'message_logs',
-    'store_associations'
+    'store_associations',
+    'ad_events'
   ];
 BEGIN
   FOREACH tbl IN ARRAY tenant_tables LOOP

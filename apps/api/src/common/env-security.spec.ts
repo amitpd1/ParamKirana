@@ -67,11 +67,37 @@ describe('env-security guards', () => {
       ).toBe(VALID_SECRET);
     });
 
-    it('validateRuntimeSecurityConfig passes only when strong secrets are configured', () => {
+    it('validateRuntimeSecurityConfig passes only when strong secrets and production providers are configured', () => {
       expect(() => validateRuntimeSecurityConfig({ NODE_ENV: 'production' })).toThrow();
       expect(() =>
         validateRuntimeSecurityConfig({
           NODE_ENV: 'production',
+          JWT_SECRET: VALID_SECRET,
+        }),
+      ).toThrow(/SMS_PROVIDER/);
+      expect(() =>
+        validateRuntimeSecurityConfig({
+          NODE_ENV: 'production',
+          JWT_SECRET: VALID_SECRET,
+          SMS_PROVIDER: 'mock',
+          FCM_PROVIDER: 'fcm',
+          WHATSAPP_PROVIDER: 'meta',
+          VOICE_CALL_PROVIDER: 'exotel',
+        }),
+      ).toThrow(/SMS_PROVIDER/);
+      expect(() =>
+        validateRuntimeSecurityConfig({
+          NODE_ENV: 'production',
+          JWT_SECRET: VALID_SECRET,
+          SMS_PROVIDER: 'msg91',
+          FCM_PROVIDER: 'fcm',
+          WHATSAPP_PROVIDER: 'meta',
+          VOICE_CALL_PROVIDER: 'exotel',
+        }),
+      ).not.toThrow();
+      expect(() =>
+        validateRuntimeSecurityConfig({
+          NODE_ENV: 'development',
           JWT_SECRET: VALID_SECRET,
         }),
       ).not.toThrow();

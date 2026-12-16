@@ -491,5 +491,48 @@ void main() {
         ),
       );
     });
+
+    test('exportPersonalData and deleteAccount call DPDP /api/v1/me endpoints',
+        () async {
+      final tokenStorage = InMemoryTokenStorage(
+        initialSession: const AuthSession(
+          accessToken: 'owner-jwt',
+          refreshToken: 'refresh-token-1234567890',
+          deviceId: 'device-abc',
+          user: AuthUser(
+            id: 'owner-1',
+            role: 'OWNER',
+            phoneMasked: '98XXXX3210',
+            storeId: 'store-1',
+          ),
+        ),
+      );
+
+      final seenRequests = <String>[];
+      final mainDio = Dio(BaseOptions(baseUrl: 'https://api.test'));
+      mainDio.httpClientAdapter = _MockHttpAdapter((options) async {
+        seenRequests.add('${options.method} ${options.path}');
+        if (options.method == 'GET' && options.path == '/api/v1/me/data-export') {
+          return _jsonResponse({
+            'exportedAtUtc': '2026-12-16T10:00:00.000Z',
+            'user': {'id': 'owner-1', 'phoneMasked': '98XXXX3210'},
+          });
+        }
+        return _jsonResponse({'deleted': true, 'anonymized': true});
+      });
+
+      final client = OwnerApiClient(tokenStorage: tokenStorage, dio: mainDio);
+      final exported = await client.exportPersonalData();
+      expect(exported['exportedAtUtc'], '2026-12-16T10:00:00.000Z');
+
+      await client.deleteAccount();
+      expect(
+        seenRequests,
+        equals([
+          'GET /api/v1/me/data-export',
+          'DELETE /api/v1/me/account',
+        ]),
+      );
+    });
   });
 }

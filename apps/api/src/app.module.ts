@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { AdaptersModule } from './adapters/adapters.module';
 import { AuthController } from './common/auth/auth.controller';
+import { MeController } from './common/auth/me.controller';
 import { CoreModule } from './common/core.module';
 import { isDevToolsEnabled } from './common/env-security';
 import { DevSimulatorController } from './dev-tools/dev-simulator.controller';
@@ -31,6 +32,7 @@ const devToolsEnabled = isDevToolsEnabled();
   controllers: [
     HealthController,
     AuthController,
+    MeController,
     ...(devToolsEnabled ? [DevSimulatorController] : []),
   ],
   providers: [RealtimeGateway],
