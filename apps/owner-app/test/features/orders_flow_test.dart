@@ -448,4 +448,109 @@ void main() {
       await db.close();
     }
   });
+
+  testWidgets(
+      'Incoming alert overlay Reject dispatches rejectOrder after silencing alarm and Accept surfaces 409 SnackBar',
+      (tester) async {
+    final db = OwnerDatabase(openInMemoryDatabaseConnection());
+    final connectivity = ManualConnectivityMonitor(initialOnline: false);
+    final api = FakeOwnerApiGateway();
+    final alarmBridge = FakeOrderAlarmBridge();
+
+    final rejectableOrder = sampleOwnerOrder(
+      id: 'ord-overlay-reject',
+      orderNumber: 'PK-4001',
+      status: 'PLACED',
+    );
+    final conflictOrder = sampleOwnerOrder(
+      id: 'ord-overlay-conflict',
+      orderNumber: 'PK-4002',
+      status: 'PLACED',
+    );
+    api.ordersById[rejectableOrder.id] = rejectableOrder;
+    api.ordersById[conflictOrder.id] = conflictOrder;
+    api.onAcceptOrder = (orderId, _) async {
+      if (orderId == 'ord-overlay-conflict') {
+        api.ordersById[orderId] = conflictOrder.copyWith(status: 'ACCEPTED');
+        throw const OwnerApiException(
+          message: 'Order already handled on another device',
+          statusCode: 409,
+          code: 'ORDER_ALREADY_HANDLED',
+        );
+      }
+      return rejectableOrder.copyWith(status: 'ACCEPTED');
+    };
+
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ownerApiProvider.overrideWithValue(api),
+            tokenStorageProvider
+                .overrideWithValue(_authenticatedOwnerStorage()),
+            ownerDatabaseProvider.overrideWithValue(db),
+            connectivityMonitorProvider.overrideWithValue(connectivity),
+            orderAlarmBridgeProvider.overrideWithValue(alarmBridge),
+          ],
+          child: const ParamKiranaOwnerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Trigger incoming alert and tap Reject — overlay unmounts immediately on stopAlarm
+      // while the reject reason dialog stays open; confirming MUST still call rejectOrder().
+      alarmBridge.emitIncomingAlert(
+        const OrderAlarmPayload(
+          orderId: 'ord-overlay-reject',
+          orderNumber: 'PK-4001',
+          totalPaise: 19800,
+          storeId: 'store-1',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('incoming_order_alert_overlay')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('incoming_alert_reject_button')));
+      await tester.pumpAndSettle();
+
+      expect(alarmBridge.stoppedOrderIds, contains('ord-overlay-reject'));
+      expect(find.byKey(const Key('incoming_order_alert_overlay')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('reject_reason_out_of_stock')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('reject_reason_confirm_button')));
+      await tester.pumpAndSettle();
+
+      expect(api.rejectOrderCalls, hasLength(1));
+      expect(api.rejectOrderCalls.first['orderId'], 'ord-overlay-reject');
+      expect(api.rejectOrderCalls.first['reason'], 'Item out of stock');
+
+      // Now test Accept returning 409 from overlay — SnackBar must still appear on OwnerHomeShell
+      alarmBridge.emitIncomingAlert(
+        const OrderAlarmPayload(
+          orderId: 'ord-overlay-conflict',
+          orderNumber: 'PK-4002',
+          totalPaise: 19800,
+          storeId: 'store-1',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('incoming_alert_accept_button')));
+      await tester.pumpAndSettle();
+
+      expect(alarmBridge.stoppedOrderIds, contains('ord-overlay-conflict'));
+      expect(api.acceptOrderCalls, hasLength(1));
+      expect(find.byType(SnackBar), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      alarmBridge.dispose();
+      await connectivity.dispose();
+      await db.close();
+    }
+  });
 }

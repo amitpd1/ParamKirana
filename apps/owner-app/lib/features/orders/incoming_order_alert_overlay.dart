@@ -18,10 +18,15 @@ class IncomingOrderAlertOverlay extends ConsumerStatefulWidget {
     super.key,
     required this.alarmOrder,
     required this.onOpenOrder,
+    this.onAcceptOrder,
+    this.onRejectOrder,
   });
 
   final OrderAlarmPayload alarmOrder;
   final void Function(String orderId) onOpenOrder;
+  final Future<void> Function(OrderAlarmPayload alarmOrder, int prepMinutes)?
+      onAcceptOrder;
+  final Future<void> Function(OrderAlarmPayload alarmOrder)? onRejectOrder;
 
   @override
   ConsumerState<IncomingOrderAlertOverlay> createState() =>
@@ -169,52 +174,73 @@ class _IncomingOrderAlertOverlayState
   }
 
   Future<void> _handleAccept() async {
+    final onAcceptOrder = widget.onAcceptOrder;
+    if (onAcceptOrder != null) {
+      await onAcceptOrder(widget.alarmOrder, _selectedPrepMinutes);
+      return;
+    }
+
+    // Capture dependencies before stopAlarm() because stopping the alarm
+    // unmounts this overlay from its parent shell.
     final l10n = AppLocalizations.of(context)!;
-    // Silence alarm state in AlertHealthController right away
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final ordersNotifier = ref.read(ordersControllerProvider.notifier);
+    final orderId = widget.alarmOrder.orderId;
+    final prepMinutes = _selectedPrepMinutes;
+
     unawaited(
       ref.read(alertHealthControllerProvider.notifier).stopAlarm(
-            orderId: widget.alarmOrder.orderId,
+            orderId: orderId,
             reason: 'ACCEPTED',
           ),
     );
-    final res = await ref.read(ordersControllerProvider.notifier).acceptOrder(
-          orderId: widget.alarmOrder.orderId,
-          estimatedReadyMinutes: _selectedPrepMinutes,
-        );
-    if (!mounted) return;
+    final res = await ordersNotifier.acceptOrder(
+      orderId: orderId,
+      estimatedReadyMinutes: prepMinutes,
+    );
     if (res.outcome == OrderActionOutcome.alreadyHandled) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger?.showSnackBar(
         SnackBar(content: Text(l10n.orderAlreadyHandledMessage)),
       );
     } else if (!res.isSuccess) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger?.showSnackBar(
         SnackBar(content: Text(res.message ?? l10n.genericErrorTryAgain)),
       );
     }
   }
 
   Future<void> _handleReject() async {
+    final onRejectOrder = widget.onRejectOrder;
+    if (onRejectOrder != null) {
+      await onRejectOrder(widget.alarmOrder);
+      return;
+    }
+
+    // Capture dependencies before stopAlarm() so unmounting this overlay does
+    // not abort the reject API call once the owner confirms a reason.
     final l10n = AppLocalizations.of(context)!;
-    // Silence looping bell right away as owner engages with the alert
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final ordersNotifier = ref.read(ordersControllerProvider.notifier);
+    final orderId = widget.alarmOrder.orderId;
+
     unawaited(
       ref.read(alertHealthControllerProvider.notifier).stopAlarm(
-            orderId: widget.alarmOrder.orderId,
+            orderId: orderId,
             reason: 'REJECT_FLOW_OPENED',
           ),
     );
     final reason = await showRejectOrderReasonDialog(context);
-    if (!mounted || reason == null) return;
-    final res = await ref.read(ordersControllerProvider.notifier).rejectOrder(
-          orderId: widget.alarmOrder.orderId,
-          reason: reason,
-        );
-    if (!mounted) return;
+    if (reason == null) return;
+    final res = await ordersNotifier.rejectOrder(
+      orderId: orderId,
+      reason: reason,
+    );
     if (res.outcome == OrderActionOutcome.alreadyHandled) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger?.showSnackBar(
         SnackBar(content: Text(l10n.orderAlreadyHandledMessage)),
       );
     } else if (!res.isSuccess) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger?.showSnackBar(
         SnackBar(content: Text(res.message ?? l10n.genericErrorTryAgain)),
       );
     }

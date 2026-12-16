@@ -80,7 +80,7 @@ abstract class OwnerApiGateway {
     int limit = 50,
   });
 
-  Future<int> bulkAddCatalog({
+  Future<BulkAddCatalogResult> bulkAddCatalog({
     required List<String> masterProductIds,
     int defaultDiscountPercent = 0,
   });
@@ -364,7 +364,8 @@ class OwnerApiClient implements OwnerApiGateway {
         options: Options(contentType: 'multipart/form-data'),
       );
       final data = response.data ?? const <String, dynamic>{};
-      final url = (data['mediumUrl'] as String?) ??
+      final url = (data['cardUrl'] as String?) ??
+          (data['mediumUrl'] as String?) ??
           (data['url'] as String?) ??
           (data['thumbUrl'] as String?);
       if (url == null || url.isEmpty) {
@@ -404,7 +405,7 @@ class OwnerApiClient implements OwnerApiGateway {
   }
 
   @override
-  Future<int> bulkAddCatalog({
+  Future<BulkAddCatalogResult> bulkAddCatalog({
     required List<String> masterProductIds,
     int defaultDiscountPercent = 0,
   }) async {
@@ -418,7 +419,9 @@ class OwnerApiClient implements OwnerApiGateway {
           'defaultDiscountPercent': defaultDiscountPercent,
         },
       );
-      return (response.data?['addedCount'] as num?)?.toInt() ?? 0;
+      return BulkAddCatalogResult.fromJson(
+        response.data ?? const <String, dynamic>{},
+      );
     });
   }
 
@@ -628,10 +631,20 @@ class OwnerApiClient implements OwnerApiGateway {
     if (responseData is Map<String, dynamic>) {
       code = responseData['code'] as String?;
       final rawMessage = responseData['message'];
+      final rawIssues = responseData['issues'];
       if (rawMessage is String && rawMessage.isNotEmpty) {
         message = rawMessage;
       } else if (rawMessage is List && rawMessage.isNotEmpty) {
         message = rawMessage.first.toString();
+      } else if (rawIssues is List && rawIssues.isNotEmpty) {
+        final firstIssue = rawIssues.first;
+        if (firstIssue is Map<String, dynamic> &&
+            firstIssue['message'] is String &&
+            (firstIssue['message'] as String).isNotEmpty) {
+          message = firstIssue['message'] as String;
+        } else {
+          message = firstIssue.toString();
+        }
       }
     } else if (!isNetwork && err.message != null) {
       message = SafeLogger.sanitizeString(err.message!);

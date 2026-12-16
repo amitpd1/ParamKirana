@@ -282,7 +282,7 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
   }
 
   @override
-  Future<int> bulkAddCatalog({
+  Future<BulkAddCatalogResult> bulkAddCatalog({
     required List<String> masterProductIds,
     int defaultDiscountPercent = 0,
   }) async {
@@ -290,7 +290,54 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
       'masterProductIds': List<String>.from(masterProductIds),
       'defaultDiscountPercent': defaultDiscountPercent,
     });
-    return masterProductIds.length;
+    final storeId = ownerStoreOverview?.store.id ?? 'store-1';
+    final created = <StoreProductDto>[];
+    for (var i = 0; i < masterProductIds.length; i++) {
+      final masterId = masterProductIds[i];
+      MasterCatalogItem? master;
+      for (final candidate in masterCatalog) {
+        if (candidate.id == masterId) {
+          master = candidate;
+          break;
+        }
+      }
+      final suffix =
+          (bulkAddCalls.length * 100 + i + 1).toString().padLeft(12, '0');
+      final serverId = '11111111-1111-4111-8111-$suffix';
+      final mrp = master?.mrpPaise ?? 5000;
+      final discounted =
+          ((mrp * (100 - defaultDiscountPercent)) / 100).round();
+      created.add(
+        StoreProductDto(
+          id: serverId,
+          storeId: storeId,
+          masterProductId: masterId,
+          categoryId: master?.categoryId ?? 'cat-staples',
+          categoryNameEn: master?.category?.nameEn ?? 'Staples',
+          categoryNameKn: master?.category?.nameKn,
+          nameEn: master?.nameEn ?? 'Master Item $masterId',
+          nameKn: master?.nameKn,
+          brand: master?.brand,
+          packSizeLabel: master?.packSizeLabel,
+          imageUrl: master?.imageUrl,
+          pricePaise: discounted > 0 ? discounted : mrp,
+          mrpPaise: mrp,
+          unitType: master?.unitType ?? 'PACKED',
+          weightStepsGrams: (master?.unitType ?? 'PACKED') == 'PACKED'
+              ? const []
+              : const [250, 500, 1000],
+          inStock: true,
+          isFeatured: false,
+          reviewStatus: 'APPROVED',
+          updatedAt: DateTime.utc(2026, 12, 14, 6, 0),
+        ),
+      );
+    }
+    return BulkAddCatalogResult(
+      addedCount: created.length,
+      skippedCount: 0,
+      items: created,
+    );
   }
 
   @override

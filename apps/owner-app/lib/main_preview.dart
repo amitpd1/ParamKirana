@@ -931,11 +931,61 @@ class _PreviewApiGateway implements OwnerApiGateway {
   }
 
   @override
-  Future<int> bulkAddCatalog({
+  Future<BulkAddCatalogResult> bulkAddCatalog({
     required List<String> masterProductIds,
     int defaultDiscountPercent = 0,
-  }) async =>
-      masterProductIds.length;
+  }) async {
+    final created = <StoreProductDto>[];
+    var skipped = 0;
+    for (final masterId in masterProductIds) {
+      final alreadyExists = _products.values.any(
+        (p) => p.masterProductId == masterId,
+      );
+      if (alreadyExists) {
+        skipped += 1;
+        continue;
+      }
+      MasterCatalogItem? master;
+      for (final candidate in _masterCatalog) {
+        if (candidate.id == masterId) {
+          master = candidate;
+          break;
+        }
+      }
+      if (master == null) continue;
+      final suffix = (_products.length + 1).toString().padLeft(12, '0');
+      final item = StoreProductDto(
+        id: '22222222-2222-4222-8222-$suffix',
+        storeId: _store.id,
+        masterProductId: master.id,
+        categoryId: master.categoryId,
+        categoryNameEn: master.category?.nameEn,
+        categoryNameKn: master.category?.nameKn,
+        nameEn: master.nameEn,
+        nameKn: master.nameKn,
+        brand: master.brand,
+        packSizeLabel: master.packSizeLabel,
+        imageUrl: master.imageUrl,
+        pricePaise: master.mrpPaise,
+        mrpPaise: master.mrpPaise,
+        unitType: master.unitType,
+        weightStepsGrams: master.unitType == 'PACKED'
+            ? const []
+            : const [250, 500, 1000],
+        inStock: true,
+        isFeatured: false,
+        reviewStatus: 'APPROVED',
+        updatedAt: DateTime.now().toUtc(),
+      );
+      _products[item.id] = item;
+      created.add(item);
+    }
+    return BulkAddCatalogResult(
+      addedCount: created.length,
+      skippedCount: skipped,
+      items: created,
+    );
+  }
 
   @override
   Future<CatalogDeltaPage> listStoreItems({

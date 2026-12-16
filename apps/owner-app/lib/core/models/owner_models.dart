@@ -370,13 +370,21 @@ class TodayStoreSummary {
   final int pendingPaymentCount;
 
   factory TodayStoreSummary.fromJson(Map<String, dynamic> json) {
+    final rawAccepted = (json['acceptedOrders'] as num?)?.toInt() ?? 0;
+    final rawReady = (json['readyOrders'] as num?)?.toInt() ?? 0;
+    final rawOutForDelivery =
+        (json['outForDeliveryOrders'] as num?)?.toInt() ?? 0;
+    final pendingPayments =
+        (json['pendingPaymentsCount'] as num?)?.toInt() ??
+            (json['pendingPaymentCount'] as num?)?.toInt() ??
+            0;
     return TodayStoreSummary(
       dateIst: json['dateIst'] as String? ?? '',
       totalOrders: (json['totalOrders'] as num?)?.toInt() ?? 0,
-      acceptedOrders: (json['acceptedOrders'] as num?)?.toInt() ?? 0,
+      acceptedOrders: rawAccepted + rawReady + rawOutForDelivery,
       deliveredOrders: (json['deliveredOrders'] as num?)?.toInt() ?? 0,
       grossSalesPaise: (json['grossSalesPaise'] as num?)?.toInt() ?? 0,
-      pendingPaymentCount: (json['pendingPaymentCount'] as num?)?.toInt() ?? 0,
+      pendingPaymentCount: pendingPayments,
     );
   }
 }
@@ -673,6 +681,31 @@ class StoreProductDto {
       reviewStatus: json['reviewStatus'] as String? ?? 'APPROVED',
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '')?.toUtc() ??
           DateTime.now().toUtc(),
+    );
+  }
+}
+
+class BulkAddCatalogResult {
+  const BulkAddCatalogResult({
+    required this.addedCount,
+    required this.skippedCount,
+    required this.items,
+  });
+
+  final int addedCount;
+  final int skippedCount;
+  final List<StoreProductDto> items;
+
+  factory BulkAddCatalogResult.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'] as List<dynamic>? ?? const [];
+    final parsedItems = rawItems
+        .whereType<Map<String, dynamic>>()
+        .map(StoreProductDto.fromJson)
+        .toList();
+    return BulkAddCatalogResult(
+      addedCount: (json['addedCount'] as num?)?.toInt() ?? parsedItems.length,
+      skippedCount: (json['skippedCount'] as num?)?.toInt() ?? 0,
+      items: parsedItems,
     );
   }
 }

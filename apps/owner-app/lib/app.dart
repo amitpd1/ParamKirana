@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/alerts/alert_health_controller.dart';
 import 'core/alerts/oem_battery_guide_screen.dart';
+import 'core/alerts/order_alarm_models.dart';
 import 'core/feature_flags.dart';
 import 'core/providers/app_providers.dart';
 import 'features/auth/auth_controller.dart';
@@ -16,6 +17,8 @@ import 'features/more/more_tab_view.dart';
 import 'features/onboarding/onboarding_wizard_screen.dart';
 import 'features/orders/incoming_order_alert_overlay.dart';
 import 'features/orders/order_detail_screen.dart';
+import 'features/orders/order_reject_dialog.dart';
+import 'features/orders/orders_controller.dart';
 import 'features/orders/orders_inbox_view.dart';
 import 'features/share/share_tab_view.dart';
 
@@ -147,6 +150,59 @@ class _OwnerHomeShellState extends ConsumerState<OwnerHomeShell> {
     );
   }
 
+  Future<void> _handleIncomingOrderAccept(
+    OrderAlarmPayload alarmOrder,
+    int prepMinutes,
+  ) async {
+    final l10n = AppLocalizations.of(context)!;
+    unawaited(
+      ref.read(alertHealthControllerProvider.notifier).stopAlarm(
+            orderId: alarmOrder.orderId,
+            reason: 'ACCEPTED',
+          ),
+    );
+    final res = await ref.read(ordersControllerProvider.notifier).acceptOrder(
+          orderId: alarmOrder.orderId,
+          estimatedReadyMinutes: prepMinutes,
+        );
+    if (!mounted) return;
+    if (res.outcome == OrderActionOutcome.alreadyHandled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.orderAlreadyHandledMessage)),
+      );
+    } else if (!res.isSuccess) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.message ?? l10n.genericErrorTryAgain)),
+      );
+    }
+  }
+
+  Future<void> _handleIncomingOrderReject(OrderAlarmPayload alarmOrder) async {
+    final l10n = AppLocalizations.of(context)!;
+    unawaited(
+      ref.read(alertHealthControllerProvider.notifier).stopAlarm(
+            orderId: alarmOrder.orderId,
+            reason: 'REJECT_FLOW_OPENED',
+          ),
+    );
+    final reason = await showRejectOrderReasonDialog(context);
+    if (!mounted || reason == null) return;
+    final res = await ref.read(ordersControllerProvider.notifier).rejectOrder(
+          orderId: alarmOrder.orderId,
+          reason: reason,
+        );
+    if (!mounted) return;
+    if (res.outcome == OrderActionOutcome.alreadyHandled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.orderAlreadyHandledMessage)),
+      );
+    } else if (!res.isSuccess) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.message ?? l10n.genericErrorTryAgain)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -207,6 +263,8 @@ class _OwnerHomeShellState extends ConsumerState<OwnerHomeShell> {
             IncomingOrderAlertOverlay(
               alarmOrder: activeAlarm,
               onOpenOrder: _openOrderDetail,
+              onAcceptOrder: _handleIncomingOrderAccept,
+              onRejectOrder: _handleIncomingOrderReject,
             ),
           if (!alertState.health.isHealthy)
             Material(

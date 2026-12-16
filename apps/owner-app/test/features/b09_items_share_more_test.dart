@@ -410,4 +410,75 @@ void main() {
       await db.close();
     }
   });
+
+  testWidgets(
+      'Adding a master catalog item persists real server UUID (not sp- prefix) so subsequent edits target the valid server ID',
+      (tester) async {
+    final db = OwnerDatabase(openInMemoryDatabaseConnection());
+    final connectivity = ManualConnectivityMonitor(initialOnline: false);
+    final masterCatalog = sampleMasterCatalog();
+    final targetMaster = masterCatalog.first;
+    final api = FakeOwnerApiGateway(
+      masterCatalog: masterCatalog,
+      storeItemPages: [
+        CatalogDeltaPage(
+          items: const [],
+          serverTime: DateTime.utc(2026, 12, 14, 5, 0),
+        ),
+      ],
+    );
+    final alarmBridge = FakeOrderAlarmBridge();
+
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ownerApiProvider.overrideWithValue(api),
+            tokenStorageProvider.overrideWithValue(_authenticatedStorage()),
+            ownerDatabaseProvider.overrideWithValue(db),
+            connectivityMonitorProvider.overrideWithValue(connectivity),
+            orderAlarmBridgeProvider.overrideWithValue(alarmBridge),
+          ],
+          child: const ParamKiranaOwnerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Items'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('items_add_from_catalog_button')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(Key('master_catalog_add_${targetMaster.id}')),
+      );
+      await tester.pumpAndSettle();
+
+      // Close sheet
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+
+      final storedRows = await db.searchStoreProducts('store-1');
+      expect(storedRows, hasLength(1));
+      final addedRow = storedRows.single;
+      expect(addedRow.id, isNot(startsWith('sp-')));
+      expect(addedRow.id, matches(RegExp(r'^[0-9a-f-]{36}$')));
+      expect(addedRow.masterProductId, targetMaster.id);
+
+      // Toggling stock on the newly added item queues mutation with the real server UUID
+      await tester.tap(find.byKey(Key('item_stock_switch_${addedRow.id}')));
+      await tester.pumpAndSettle();
+
+      final pending = await db.listPendingMutations('store-1');
+      expect(pending, hasLength(1));
+      expect(pending.single.entityId, addedRow.id);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      alarmBridge.dispose();
+      await connectivity.dispose();
+      await db.close();
+    }
+  });
 }

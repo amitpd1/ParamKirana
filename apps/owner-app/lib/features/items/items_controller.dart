@@ -254,31 +254,14 @@ class ItemsController extends StateNotifier<ItemsState> {
 
     state = state.copyWith(isSaving: true, clearError: true);
     try {
-      await _api.bulkAddCatalog(masterProductIds: [item.id]);
-      final localDto = StoreProductDto(
-        id: 'sp-${item.id}',
-        storeId: storeId,
-        masterProductId: item.id,
-        categoryId: item.categoryId,
-        categoryNameEn: item.category?.nameEn,
-        categoryNameKn: item.category?.nameKn,
-        nameEn: item.nameEn,
-        nameKn: item.nameKn,
-        brand: item.brand,
-        packSizeLabel: item.packSizeLabel,
-        imageUrl: item.imageUrl,
-        pricePaise: item.mrpPaise,
-        mrpPaise: item.mrpPaise,
-        unitType: item.unitType,
-        weightStepsGrams: item.unitType == 'PACKED'
-            ? const []
-            : const [250, 500, 1000],
-        inStock: true,
-        isFeatured: false,
-        reviewStatus: 'APPROVED',
-        updatedAt: DateTime.now().toUtc(),
-      );
-      await _db.upsertSingleStoreProduct(storeId, localDto);
+      final result = await _api.bulkAddCatalog(masterProductIds: [item.id]);
+      if (result.items.isNotEmpty) {
+        await _db.upsertStoreProductsFromServer(storeId, result.items);
+      } else {
+        // Item may already exist on the server (skippedCount > 0); pull real
+        // server rows instead of fabricating a non-UUID local ID.
+        await _syncEngine.pullCatalogDelta(storeId);
+      }
       await _reloadLocalCatalog(storeId);
       if (mounted) {
         state = state.copyWith(isSaving: false);
