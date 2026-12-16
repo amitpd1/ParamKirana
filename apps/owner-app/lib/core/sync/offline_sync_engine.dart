@@ -37,6 +37,11 @@ class CatalogPullResult {
   final bool skippedOffline;
 }
 
+typedef RetryTimerFactory = Timer Function(
+  Duration delay,
+  void Function() callback,
+);
+
 /// Connectivity-aware FIFO mutation sync queue and catalog/orders delta puller.
 class OfflineSyncEngine {
   OfflineSyncEngine({
@@ -46,6 +51,7 @@ class OfflineSyncEngine {
     SafeLogger? logger,
     DateTime Function()? clock,
     Uuid? uuid,
+    RetryTimerFactory? timerFactory,
     this.maxRetries = 5,
     this.baseBackoffSeconds = 5,
     this.maxBackoffSeconds = 300,
@@ -54,7 +60,8 @@ class OfflineSyncEngine {
         _connectivity = connectivity,
         _logger = logger ?? SafeLogger(),
         _clock = clock ?? (() => DateTime.now().toUtc()),
-        _uuid = uuid ?? const Uuid();
+        _uuid = uuid ?? const Uuid(),
+        _timerFactory = timerFactory ?? Timer.new;
 
   final OwnerDatabase _db;
   final OwnerApiGateway _api;
@@ -62,12 +69,19 @@ class OfflineSyncEngine {
   final SafeLogger _logger;
   final DateTime Function() _clock;
   final Uuid _uuid;
+  final RetryTimerFactory _timerFactory;
   final int maxRetries;
   final int baseBackoffSeconds;
   final int maxBackoffSeconds;
 
   StreamSubscription<bool>? _connectivitySub;
   bool _isDraining = false;
+  String? _autoSyncStoreId;
+  Timer? _retryTimer;
+
+  /// Lower bound for a scheduled re-drain, so a persistent local failure can
+  /// never turn into a tight retry loop.
+  static const Duration minRetryTimerDelay = Duration(seconds: 1);
 
   static String catalogCursorKey(String storeId) =>
       'catalog_last_sync_iso:$storeId';
@@ -76,6 +90,8 @@ class OfflineSyncEngine {
   /// the device reconnects to 4G/Wi-Fi.
   void startAutoSync(String storeId) {
     _connectivitySub?.cancel();
+    _cancelRetryTimer();
+    _autoSyncStoreId = storeId;
     _connectivitySub = _connectivity.onOnlineChanged.listen((online) {
       if (online) {
         unawaited(syncStore(storeId));
@@ -84,6 +100,8 @@ class OfflineSyncEngine {
   }
 
   Future<void> stopAutoSync() async {
+    _autoSyncStoreId = null;
+    _cancelRetryTimer();
     await _connectivitySub?.cancel();
     _connectivitySub = null;
   }
@@ -275,6 +293,7 @@ class OfflineSyncEngine {
       }
     } finally {
       _isDraining = false;
+      await _scheduleRetryTimer(storeId);
     }
 
     return MutationDrainResult(
@@ -347,6 +366,58 @@ class OfflineSyncEngine {
     } while (pageCursor != null && pageCursor.isNotEmpty);
 
     return totalSynced;
+  }
+
+  /// While auto-sync is active for [storeId], arms a one-shot timer for the
+  /// head of the queue so mutations in backoff are retried even if the
+  /// device stays online (no connectivity change) and no new edit is queued.
+  /// Also picks up mutations enqueued while a drain was already running.
+  Future<void> _scheduleRetryTimer(String storeId) async {
+    if (_autoSyncStoreId != storeId) {
+      return;
+    }
+    _cancelRetryTimer();
+    try {
+      final pending = await _db.listPendingMutations(storeId);
+      if (pending.isEmpty || _autoSyncStoreId != storeId) {
+        return;
+      }
+      final retryAt = pending.first.nextRetryAt;
+      var delay = retryAt == null
+          ? Duration.zero
+          : retryAt.toUtc().difference(_clock());
+      if (delay < minRetryTimerDelay) {
+        delay = minRetryTimerDelay;
+      }
+      _retryTimer = _timerFactory(delay, () {
+        _retryTimer = null;
+        if (_autoSyncStoreId != storeId) {
+          return;
+        }
+        unawaited(_drainSafely(storeId));
+      });
+    } catch (err) {
+      _logger.warn('Could not schedule offline mutation retry', {
+        'storeId': storeId,
+        'err': err.toString(),
+      });
+    }
+  }
+
+  Future<void> _drainSafely(String storeId) async {
+    try {
+      await drainMutationQueue(storeId);
+    } catch (err) {
+      _logger.warn('Scheduled offline mutation drain failed', {
+        'storeId': storeId,
+        'err': err.toString(),
+      });
+    }
+  }
+
+  void _cancelRetryTimer() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
   }
 
   int computeBackoffSeconds(int currentRetryCount) {

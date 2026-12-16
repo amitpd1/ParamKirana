@@ -646,6 +646,24 @@ class OwnerApiClient implements OwnerApiGateway {
   }
 }
 
+/// Result of a refresh attempt. Exactly one of these holds:
+/// - [accessToken] is set: refresh succeeded.
+/// - [transientError] is set: refresh could not complete (offline, timeout,
+///   5xx); the session is kept so the owner is not logged out on flaky 4G.
+/// - both are null: the server rejected the refresh token; session cleared.
+class _RefreshOutcome {
+  const _RefreshOutcome.success(String this.accessToken)
+      : transientError = null;
+  const _RefreshOutcome.expired()
+      : accessToken = null,
+        transientError = null;
+  const _RefreshOutcome.transient(DioException this.transientError)
+      : accessToken = null;
+
+  final String? accessToken;
+  final DioException? transientError;
+}
+
 /// Attaches Bearer JWT and performs single-flight refresh rotation on 401.
 class _JwtAuthInterceptor extends Interceptor {
   _JwtAuthInterceptor({
@@ -662,7 +680,7 @@ class _JwtAuthInterceptor extends Interceptor {
   final SafeLogger logger;
   final void Function()? onSessionExpired;
 
-  Completer<String?>? _refreshCompleter;
+  Completer<_RefreshOutcome>? _refreshCompleter;
 
   @override
   Future<void> onRequest(
@@ -697,8 +715,24 @@ class _JwtAuthInterceptor extends Interceptor {
       return;
     }
 
-    final newAccessToken = await _refreshAccessToken();
+    final outcome = await _refreshAccessToken();
+    final newAccessToken = outcome.accessToken;
     if (newAccessToken == null) {
+      final transient = outcome.transientError;
+      if (transient != null) {
+        // Surface the refresh failure (network/5xx) instead of the 401 so the
+        // caller treats it as retryable and keeps queued mutations pending.
+        handler.next(
+          DioException(
+            requestOptions: options,
+            response: transient.response,
+            type: transient.type,
+            error: transient.error,
+            message: transient.message,
+          ),
+        );
+        return;
+      }
       handler.next(err);
       return;
     }
@@ -721,19 +755,30 @@ class _JwtAuthInterceptor extends Interceptor {
     }
   }
 
-  Future<String?> _refreshAccessToken() async {
-    if (_refreshCompleter != null) {
-      return _refreshCompleter!.future;
+  Future<_RefreshOutcome> _refreshAccessToken() async {
+    final inFlight = _refreshCompleter;
+    if (inFlight != null) {
+      return inFlight.future;
     }
 
-    final completer = Completer<String?>();
+    final completer = Completer<_RefreshOutcome>();
     _refreshCompleter = completer;
+    try {
+      final outcome = await _performRefresh();
+      completer.complete(outcome);
+      return outcome;
+    } finally {
+      _refreshCompleter = null;
+    }
+  }
 
+  /// Never throws. Clears the session only when the server definitively
+  /// rejects the refresh token (400/401/403).
+  Future<_RefreshOutcome> _performRefresh() async {
     try {
       final session = await tokenStorage.readSession();
       if (session == null || session.refreshToken.isEmpty) {
-        completer.complete(null);
-        return null;
+        return const _RefreshOutcome.expired();
       }
 
       logger.info('Refreshing expired access token');
@@ -749,10 +794,9 @@ class _JwtAuthInterceptor extends Interceptor {
       final nextAccess = data?['accessToken'] as String?;
       final nextRefresh = data?['refreshToken'] as String?;
       if (nextAccess == null || nextRefresh == null) {
-        await tokenStorage.clearSession();
-        onSessionExpired?.call();
-        completer.complete(null);
-        return null;
+        logger.warn('Refresh response missing tokens; clearing session');
+        await _expireSession();
+        return const _RefreshOutcome.expired();
       }
 
       await tokenStorage.saveSession(
@@ -761,19 +805,41 @@ class _JwtAuthInterceptor extends Interceptor {
           refreshToken: nextRefresh,
         ),
       );
-      completer.complete(nextAccess);
-      return nextAccess;
+      return _RefreshOutcome.success(nextAccess);
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      if (_isRefreshRejected(status)) {
+        logger.warn('Refresh token rejected; clearing session', {
+          'statusCode': status,
+        });
+        await _expireSession();
+        return const _RefreshOutcome.expired();
+      }
+      logger.warn('Refresh failed transiently; keeping session', {
+        'statusCode': status,
+        'errorType': error.type.name,
+      });
+      return _RefreshOutcome.transient(error);
     } catch (error) {
-      logger.warn('Refresh token failed; clearing session', {
+      logger.warn('Refresh failed unexpectedly; keeping session', {
         'err': error.toString(),
       });
-      await tokenStorage.clearSession();
-      onSessionExpired?.call();
-      completer.complete(null);
-      return null;
-    } finally {
-      _refreshCompleter = null;
+      return _RefreshOutcome.transient(
+        DioException(
+          requestOptions: RequestOptions(path: '/api/v1/auth/refresh'),
+          error: error,
+        ),
+      );
     }
+  }
+
+  static bool _isRefreshRejected(int? status) {
+    return status == 400 || status == 401 || status == 403;
+  }
+
+  Future<void> _expireSession() async {
+    await tokenStorage.clearSession();
+    onSessionExpired?.call();
   }
 }
 

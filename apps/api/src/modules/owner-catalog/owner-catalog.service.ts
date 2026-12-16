@@ -180,8 +180,8 @@ export class OwnerCatalogService {
           .filter((id): id is string => typeof id === 'string'),
       );
 
-      const createdItems = [];
-      const warnings: Array<{ storeProductId: string; codes: PriceWarningCode[] }> = [];
+      const rowsToCreate: Prisma.StoreProductCreateManyInput[] = [];
+      const candidateMasterIds: string[] = [];
 
       for (const id of requestedIds) {
         if (existingMasterIds.has(id)) {
@@ -203,20 +203,50 @@ export class OwnerCatalogService {
           });
         }
 
-        const created = await tx.storeProduct.create({
-          data: this.buildStoreItemFromMaster(storeId, mp, pricePaise, true),
-          include: STORE_ITEM_DETAIL_INCLUDE,
+        rowsToCreate.push(this.buildStoreItemFromMaster(storeId, mp, pricePaise, true));
+        candidateMasterIds.push(id);
+      }
+
+      let addedCount = 0;
+      let createdItems: Array<
+        Prisma.StoreProductGetPayload<{ include: typeof STORE_ITEM_DETAIL_INCLUDE }>
+      > = [];
+
+      if (rowsToCreate.length > 0) {
+        const createResult = await tx.storeProduct.createMany({
+          data: rowsToCreate,
+          skipDuplicates: true,
         });
+        addedCount = createResult.count;
 
-        createdItems.push(created);
-
-        const itemWarnings = buildPriceWarnings(pricePaise, mp.mrpPaise);
-        if (itemWarnings.length > 0) {
-          warnings.push({ storeProductId: created.id, codes: itemWarnings });
+        if (addedCount > 0) {
+          const orderIndex = new Map(candidateMasterIds.map((id, idx) => [id, idx]));
+          const fetched = await tx.storeProduct.findMany({
+            where: {
+              storeId,
+              masterProductId: { in: candidateMasterIds },
+            },
+            include: STORE_ITEM_DETAIL_INCLUDE,
+          });
+          fetched.sort(
+            (a, b) =>
+              (orderIndex.get(a.masterProductId ?? '') ?? Number.MAX_SAFE_INTEGER) -
+              (orderIndex.get(b.masterProductId ?? '') ?? Number.MAX_SAFE_INTEGER),
+          );
+          createdItems = fetched;
         }
       }
 
-      if (createdItems.length > 0) {
+      const skippedCount = requestedIds.length - addedCount;
+      const warnings: Array<{ storeProductId: string; codes: PriceWarningCode[] }> = [];
+      for (const item of createdItems) {
+        const itemWarnings = buildPriceWarnings(item.pricePaise, item.mrpPaise);
+        if (itemWarnings.length > 0) {
+          warnings.push({ storeProductId: item.id, codes: itemWarnings });
+        }
+      }
+
+      if (addedCount > 0) {
         await tx.auditLog.create({
           data: {
             storeId,
@@ -226,8 +256,8 @@ export class OwnerCatalogService {
             entityType: 'StoreProduct',
             entityId: storeId,
             afterJson: {
-              addedCount: createdItems.length,
-              skippedCount: existingMasterIds.size,
+              addedCount,
+              skippedCount,
               defaultDiscountPercent: input.defaultDiscountPercent,
             },
           },
@@ -238,15 +268,15 @@ export class OwnerCatalogService {
         {
           event: 'owner_catalog_bulk_added',
           storeId,
-          addedCount: createdItems.length,
-          skippedCount: existingMasterIds.size,
+          addedCount,
+          skippedCount,
         },
         'Owner bulk-added master products to store catalog',
       );
 
       return {
-        addedCount: createdItems.length,
-        skippedCount: existingMasterIds.size,
+        addedCount,
+        skippedCount,
         items: createdItems,
         warnings,
       };
@@ -642,7 +672,7 @@ export class OwnerCatalogService {
     master: AddableMasterProduct,
     pricePaise: number,
     inStock: boolean,
-  ): Prisma.StoreProductUncheckedCreateInput {
+  ): Prisma.StoreProductCreateManyInput {
     return {
       storeId,
       masterProductId: master.id,

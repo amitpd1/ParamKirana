@@ -568,22 +568,27 @@ class OwnerDatabase extends _$OwnerDatabase {
         .get();
   }
 
-  /// Returns `PENDING` mutations that are eligible to run at [now].
+  /// Returns the leading run of `PENDING` mutations that are eligible to run
+  /// at [now], in strict FIFO order.
+  ///
+  /// Stops at the first mutation still in its retry backoff window so a newer
+  /// mutation can never overtake an older one (e.g. a stale price overwriting
+  /// a newer price on the server).
   Future<List<PendingMutationRow>> listDuePendingMutations(
     String storeId,
     DateTime now,
-  ) {
+  ) async {
     final utcNow = now.toUtc();
-    return (select(pendingMutations)
-          ..where(
-            (tbl) =>
-                tbl.storeId.equals(storeId) &
-                tbl.status.equals(MutationStatus.pending) &
-                (tbl.nextRetryAt.isNull() |
-                    tbl.nextRetryAt.isSmallerOrEqualValue(utcNow)),
-          )
-          ..orderBy([(tbl) => OrderingTerm.asc(tbl.sequence)]))
-        .get();
+    final pending = await listPendingMutations(storeId);
+    final due = <PendingMutationRow>[];
+    for (final mutation in pending) {
+      final retryAt = mutation.nextRetryAt;
+      if (retryAt != null && retryAt.toUtc().isAfter(utcNow)) {
+        break;
+      }
+      due.add(mutation);
+    }
+    return due;
   }
 
   Future<List<PendingMutationRow>> listAllMutationsForStore(String storeId) {

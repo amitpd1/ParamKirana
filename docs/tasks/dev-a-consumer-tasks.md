@@ -5,6 +5,8 @@
 *Owned paths: `apps/web/**`, `apps/api/src/modules/{storefront,customer-auth,cart,customer-orders,admin,feature-flags,ad-slots}/**`, `tests/e2e/**`.*
 
 > **Independence Rule:** Never modify `apps/owner-app/` or Dev B's NestJS modules (`owner-*`, `alerts`, `agent-gateway`). Use `POST /api/v1/dev/simulate-owner-action` during local development to test live order status updates!
+>
+> **Code Review Gate:** After completing each task (`A-01` through `A-09`), immediately initiate its corresponding code review task (`A-XX-CR`) before starting the next task. All critical/high findings must be resolved and all checks (`pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm test:e2e` where applicable) must pass before merging.
 
 ---
 
@@ -18,6 +20,14 @@
   3. Implement `AdSlotService` returning enabled slots for a store page (`houseOnly: true` default; returns empty list while `ads_enabled = false`) + contextual event ingestion endpoint (`POST /api/v1/storefront/:slug/ad-events` — no PII).
 - **Tests:** Vitest unit & integration tests verifying precedence order (`store > city > global`), global kill switch override, Valkey cache invalidation, and `ads_enabled = false` returning no external ads.
 
+### A-01-CR: Code Review — A-01 (Feature Flags & Ad-Slot Modules)
+- **Trigger:** Initiated immediately upon completion of `A-01`.
+- **Review Focus:**
+  1. Verify flag precedence (`killSwitch > store > city > global`), 30 s Valkey TTL + explicit invalidation, and clean DI export of `FeatureFlagService.getEffectiveFlags`.
+  2. Verify `AdSlotService` enforces `houseOnly: true` default, returns empty list when `ads_enabled = false`, and logs zero PII on `ad-events`.
+  3. Check `AGENTS.md` compliance: strict TypeScript (no `any`), Zod validation from `packages/shared/`, Pino logging only, stream boundary adherence.
+- **Exit Criteria:** Review findings resolved, `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass before starting `A-02`.
+
 ### A-02: Public Storefront & Bilingual/Kanglish Search API
 - **Paths:** `apps/api/src/modules/storefront/`
 - **Requirements:**
@@ -27,6 +37,14 @@
   4. `GET /api/v1/storefront/:slug/manifest` — returns per-store PWA manifest JSON.
 - **Tests:** Integration tests for Kanglish synonym search, suspended/draft store returning `404`, and **cross-store RLS test** confirming Store A's catalog query never leaks Store B's products or prices.
 
+### A-02-CR: Code Review — A-02 (Public Storefront & Bilingual/Kanglish Search API)
+- **Trigger:** Initiated immediately upon completion of `A-02`.
+- **Review Focus:**
+  1. Verify `withSystemContext` is used only for slug/pincode resolution (`status === 'LIVE'` enforced) and `withStoreContext(store.id)` wraps all catalog queries with passing cross-store RLS isolation tests.
+  2. Verify `pg_trgm` + `synonyms` search matches English, Kannada, and Kanglish terms, `isOpenNow` uses `Asia/Kolkata`, and `no_results_search` logs only `storeId` + normalized term (no PII).
+  3. Check `AGENTS.md` compliance: strict TypeScript, Zod validation, Pino logging, no Dev B path edits.
+- **Exit Criteria:** Review findings resolved, `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass before starting `A-03`.
+
 ### A-03: Customer Auth, Cart & Order Placement API
 - **Paths:** `apps/api/src/modules/customer-auth/`, `apps/api/src/modules/cart/`, `apps/api/src/modules/customer-orders/`
 - **Requirements:**
@@ -35,6 +53,14 @@
   3. `POST /api/v1/storefront/:slug/orders` — requires authenticated customer (not blocked in `StoreCustomer`). In ONE transaction: re-verifies prices & stock, creates `Order` (`PLACED`), snapshots `OrderItem[]` & `addressSnapshotJson`, generates 4-digit `pickupCode` (for pickup), writes `OrderEvent(PLACED)`, updates `StoreCustomer.orderCount`. After commit: emits `OrderPlacedEvent` and enqueues BullMQ job `order-alerts:start` (must return immediately without waiting for notifications!).
   4. `GET /api/v1/customer/orders`, `GET /api/v1/customer/orders/:orderId` (includes formatted `upi://pay?...` intent URI when store has `upiId`), `POST /api/v1/customer/orders/:orderId/cancel` (atomic `WHERE status = 'PLACED'`), and `POST /api/v1/customer/orders/:orderId/reorder` (returns available items + diff of out-of-stock/price-changed items).
 - **Tests:** Integration tests for order creation latency (no sync notification blocking), cross-store cart rejection, customer cancel succeeding on `PLACED` and failing `409` on `ACCEPTED`, reorder diff calculation, DPDP export/deletion, and cross-customer isolation (Customer A cannot read Customer B's order).
+
+### A-03-CR: Code Review — A-03 (Customer Auth, Cart & Order Placement API)
+- **Trigger:** Initiated immediately upon completion of `A-03`.
+- **Review Focus:**
+  1. Verify order placement runs in a single DB transaction (re-verifies prices/stock, writes `OrderEvent(PLACED)`), and enqueues `order-alerts:start` after commit without blocking on notifications.
+  2. Verify atomic cancel (`WHERE status = 'PLACED'`), canonical transitions from `packages/shared/src/order-state.ts`, cross-store cart rejection, and cross-customer isolation.
+  3. Verify DPDP export/deletion completeness, no payment-collection code (UPI intent URI only), and zero PII/OTP/token logging.
+- **Exit Criteria:** Review findings resolved, `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass before starting `A-04`.
 
 ### A-04: Lean Control Center Admin API
 - **Paths:** `apps/api/src/modules/admin/`
@@ -46,6 +72,14 @@
   5. `GET/PUT /api/v1/admin/feature-flags/:key` — updates flag & broadcasts `store.flags_updated` via Socket.IO.
   6. `GET /api/v1/admin/orders/monitor` (read-only live orders, highlighting `PLACED > 2 min`) and `GET /api/v1/admin/audit-logs`.
 - **Tests:** Role guard tests (`OWNER`/`CUSTOMER` get `403`), restricted-item CSV import rejection test, flag update invalidating cache and emitting Socket.IO event, audit log assertions.
+
+### A-04-CR: Code Review — A-04 (Lean Control Center Admin API)
+- **Trigger:** Initiated immediately upon completion of `A-04`.
+- **Review Focus:**
+  1. Verify every `/api/v1/admin/*` route enforces `@Roles('ADMIN')` and writes an `AuditLog` (`actorType: 'ADMIN'`) on every mutation.
+  2. Verify server-side FSSAI check before `LIVE`, Legal Metrology validation, and restricted-item rejection via `packages/shared/src/restricted-items.ts` on CSV/JSON imports.
+  3. Verify feature-flag updates invalidate Valkey cache and broadcast `store.flags_updated` via Socket.IO; confirm strict TypeScript and Pino logging.
+- **Exit Criteria:** Review findings resolved, `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass before starting `A-05`.
 
 ---
 
@@ -59,6 +93,14 @@
   3. Apply safe high-contrast theme palette CSS variables from store's `themePaletteKey`.
 - **Tests:** Unit tests for theme palette resolver & manifest route response; `pnpm --filter @paramkirana/web typecheck` passes.
 
+### A-05-CR: Code Review — A-05 (Web App Foundation, i18n & Dynamic Per-Store PWA Shell)
+- **Trigger:** Initiated immediately upon completion of `A-05`.
+- **Review Focus:**
+  1. Verify zero hardcoded user-facing strings (all text via i18n keys in `en.json`/`kn.json`) and INR (`₹` Indian grouping) / IST (`Asia/Kolkata`) formatting from `packages/shared`.
+  2. Verify dynamic `generateMetadata` OpenGraph tags, per-store `manifest.webmanifest`, and safe high-contrast `themePaletteKey` CSS variables.
+  3. Check typed API client, Socket.IO hook cleanup, strict TypeScript (no `any`), and no `console.log`.
+- **Exit Criteria:** Review findings resolved, `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass before starting `A-06`.
+
 ### A-06: Storefront Browse, Kanglish Search, Loose Items & Cart UI
 - **Paths:** `apps/web/src/app/[store]/page.tsx`, `apps/web/src/components/storefront/`
 - **Requirements:**
@@ -67,6 +109,14 @@
   3. Store-scoped cart drawer/bar persisted in localStorage (isolated per `storeSlug`) + "Reorder your last order" banner for returning customers.
   4. Ad-slot placeholder component `<AdSlotContainer />` (renders nothing while `ads_enabled = false`, fixed height when active).
 - **Tests:** Component unit tests for loose-weight price calculation and single-store cart isolation.
+
+### A-06-CR: Code Review — A-06 (Storefront Browse, Kanglish Search, Loose Items & Cart UI)
+- **Trigger:** Initiated immediately upon completion of `A-06`.
+- **Review Focus:**
+  1. Verify mobile-first accessibility (48px+ touch targets, high contrast), Legal Metrology fields (net quantity, MRP strike-through), and loose-weight price math.
+  2. Verify per-`storeSlug` cart isolation in `localStorage`, debounced Kanglish search, and `<AdSlotContainer />` rendering nothing while `ads_enabled = false`.
+  3. Verify zero hardcoded strings (i18n keys only), clean SSR payload, and no `console.log` or `any`.
+- **Exit Criteria:** Review findings resolved, `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass before starting `A-07`.
 
 ### A-07: Checkout, Phone OTP, Live Order Tracking & Account/DPDP Pages
 - **Paths:** `apps/web/src/app/[store]/checkout/page.tsx`, `apps/web/src/app/[store]/orders/[orderId]/page.tsx`, `apps/web/src/app/stores/page.tsx`, `apps/web/src/app/account/page.tsx`, `apps/web/src/app/d/[token]/page.tsx`
@@ -77,6 +127,14 @@
   4. Customer Account (`/account`): order history + 1-tap Reorder, saved addresses, DPDP Data Export (JSON download) and Account Deletion flow.
   5. **1-Tap Delivery Helper Page (`/d/[token]`):** Lightweight no-login mobile page calling `GET/POST /api/v1/delivery-link/:token` showing address, landmark, Call Customer link, amount to collect, and **"Mark Delivered"** button.
 - **Tests:** Unit tests for UPI intent URI formatting and status stepper states.
+
+### A-07-CR: Code Review — A-07 (Checkout, Phone OTP, Live Order Tracking & Account/DPDP Pages)
+- **Trigger:** Initiated immediately upon completion of `A-07`.
+- **Review Focus:**
+  1. Verify DPDP 18+ age gate & versioned privacy consent capture during OTP checkout, plus full DPDP data export & account deletion flows on `/account`.
+  2. Verify live order tracking Socket.IO + 15s polling fallback, item-edit diff banner, Cancel button restricted to `PLACED`, client-side UPI QR / `upi://pay` (no platform payment collection), and no-login `/d/[token]` delivery helper flow.
+  3. Verify zero hardcoded strings, masked phone handling, and no PII logged to console or client storage unnecessarily.
+- **Exit Criteria:** Review findings resolved, `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass before starting `A-08`.
 
 ---
 
@@ -93,6 +151,14 @@
   6. `/admin/audit`: filterable table showing `ADMIN` and `OWNER_AGENT_ASSISTED` actions with before/after JSON diff viewer.
 - **Tests:** `pnpm lint && pnpm typecheck` passes cleanly.
 
+### A-08-CR: Code Review — A-08 (Lean Control Center v1 UI)
+- **Trigger:** Initiated immediately upon completion of `A-08`.
+- **Review Focus:**
+  1. Verify admin phone-OTP login gate blocks/redirects non-admin users across all `/admin/**` routes.
+  2. Verify `/admin/stores`, `/admin/catalog` (CSV row-level errors), `/admin/flags` (including `ai_assistant_enabled` kill switch & `order_escalation_config`), `/admin/orders` (`PLACED > 2 min` highlight), and `/admin/audit` (`ADMIN` + `OWNER_AGENT_ASSISTED` JSON diff).
+  3. Verify zero hardcoded strings, strict TypeScript (no `any`), and no `console.log`.
+- **Exit Criteria:** Review findings resolved, `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass before starting `A-09`.
+
 ### A-09: Consumer & Admin Playwright E2E Test Suite
 - **Paths:** `tests/e2e/`
 - **Requirements:**
@@ -102,3 +168,11 @@
   4. E2E Flow 4: Admin logs into `/admin`, toggles a feature flag, approves a store, and views the audit log.
   5. Performance check: verify storefront initial load bundle & zero console errors.
 - **Acceptance Criteria:** `pnpm test:e2e` passes 100% locally and in CI!
+
+### A-09-CR: Code Review — A-09 (Consumer & Admin Playwright E2E Test Suite)
+- **Trigger:** Initiated immediately upon completion of `A-09`.
+- **Review Focus:**
+  1. Verify all 4 E2E flows cover real assertions (no skipped/disabled tests, no flaky arbitrary sleeps) and zero browser console errors.
+  2. Verify dev-only OTP / owner-action simulator usage does not leak into production code paths.
+  3. Confirm full workspace checks (`pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:e2e`) pass cleanly locally and in CI.
+- **Exit Criteria:** Review findings resolved and all CI checks green — Developer A stream ready for M3 sign-off.

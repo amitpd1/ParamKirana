@@ -616,6 +616,9 @@ describe('B-03 OwnerOrdersService (unit)', () => {
 
 // Live PostgreSQL concurrency race + delivery link + cross-store RLS isolation test (runs in CI)
 const hasDb = Boolean(process.env['DATABASE_URL']);
+if (process.env['CI'] === 'true' && !hasDb) {
+  throw new Error('DATABASE_URL must be set in CI to run B-03 live RLS isolation tests.');
+}
 
 describe.skipIf(!hasDb)('B-03 OwnerOrdersService (live Postgres, concurrency & RLS)', () => {
   const prisma = new PrismaService();
@@ -647,7 +650,7 @@ describe.skipIf(!hasDb)('B-03 OwnerOrdersService (live Postgres, concurrency & R
         await tx.user.deleteMany({ where: { id: { in: createdUserIds } } });
       }
     });
-    await prisma.$disconnect();
+    await prisma.client.$disconnect();
   });
 
   it('passes real DB accept race, full delivery lifecycle, single-use helper link, and cross-store RLS isolation', async () => {
