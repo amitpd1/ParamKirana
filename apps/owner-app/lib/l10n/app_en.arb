@@ -233,5 +233,340 @@
   "alertsOemStepOnePlus2": "Tap Allow Background Battery and select 'Don't optimize' / 'Unrestricted'.",
   "alertsOemStepOnePlus3": "In Notification Settings, keep 'New Order Alarms' ON with sound and vibration.",
   "alertsOemStepOther1": "Tap Allow Background Battery and choose 'Unrestricted' / 'Don't optimize' for ParamKirana Owner.",
-  "alertsOemStepOther2": "In Notification Settings, keep 'New Order Alarms' ON so the bell rings immediately."
+  "alertsOemStepOther2": "In Notification Settings, keep 'New Order Alarms' ON so the bell rings immediately.",
+  "incomingAlertBannerTitle": "New Order #{orderNumber}",
+  "@incomingAlertBannerTitle": {
+    "placeholders": {
+      "orderNumber": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingAlertTotalSubtitle": "Total {totalFormatted} · Tap Accept or Reject",
+  "@incomingAlertTotalSubtitle": {
+    "placeholders": {
+      "totalFormatted": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingAlertEscalationSubtitle": "Reminder: {totalFormatted} · Customer is waiting!",
+  "@incomingAlertEscalationSubtitle": {
+    "placeholders": {
+      "totalFormatted": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingAlertViewOrder": "View",
+  "orderPrepTimeHeading": "Ready in how many minutes?",
+  "orderPrepMinutesChip": "{minutes} min",
+  "@orderPrepMinutesChip": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "orderAcceptButton": "Accept Order",
+  "orderRejectButton": "Reject",
+  "orderRejectDialogTitle": "Why are you rejecting this order?",
+  "orderRejectReasonOutOfStock": "Item out of stock",
+  "orderRejectReasonClosingSoon": "Shop closing soon",
+  "orderRejectReasonOutsideArea": "Outside delivery area",
+  "orderRejectReasonOther": "Other reason",
+  "orderRejectOtherHint": "Short reason for the customer",
+  "orderActionCancel": "Cancel",
+  "orderRejectConfirmButton": "Reject Order",
+  "orderAlreadyHandledMessage": "This order was already updated on another device or timed out. Showing latest status.",
+  "orderStatusPlaced": "NEW",
+  "orderStatusAccepted": "ACCEPTED",
+  "orderStatusReady": "READY",
+  "orderStatusOutForDelivery": "OUT FOR DELIVERY",
+  "orderStatusDelivered": "DELIVERED",
+  "orderStatusRejected": "REJECTED",
+  "orderStatusTimedOut": "TIMED OUT",
+  "orderStatusCancelled": "CANCELLED",
+  "orderElapsedJustNow": "Just now",
+  "orderElapsedMinutes": "{minutes}m ago",
+  "@orderElapsedMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "orderElapsedHours": "{hours}h ago",
+  "@orderElapsedHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "ordersRefreshButton": "Refresh Orders",
+  "ordersSectionNew": "New Orders ({count})",
+  "@ordersSectionNew": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ordersSectionInProgress": "In Progress ({count})",
+  "@ordersSectionInProgress": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ordersSectionCompleted": "Completed Today ({count})",
+  "@ordersSectionCompleted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderCustomerFallback": "Customer",
+  "orderFulfillmentPickup": "Pickup",
+  "orderFulfillmentDelivery": "Delivery",
+  "orderItemsCount": "{count} items",
+  "@orderItemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderPaymentPaidBadge": "Paid",
+  "orderPaymentUpiLabel": "UPI",
+  "orderPaymentCashLabel": "Cash",
+  "orderDetailTitle": "Order #{orderNumber}",
+  "@orderDetailTitle": {
+    "placeholders": {
+      "orderNumber": {
+        "type": "String"
+      }
+    }
+  },
+  "orderNotFoundMessage": "Order details could not be loaded right now.",
+  "orderEstimatedReadySummary": "Target ready time: {minutes} min",
+  "@orderEstimatedReadySummary": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "orderLandmarkPrefix": "Landmark: {landmark}",
+  "@orderLandmarkPrefix": {
+    "placeholders": {
+      "landmark": {
+        "type": "String"
+      }
+    }
+  },
+  "orderPickupCodeTitle": "Customer Pickup Code",
+  "orderPickupCodeSubtitle": "Ask the customer for this 4-digit code at the counter before handing over.",
+  "orderDeliveryHelperTitle": "Delivery Helper Link",
+  "orderDeliveryHelperSubtitle": "Send this 1-tap link on WhatsApp so your helper sees the address and can mark Delivered.",
+  "orderDeliveryHelperActiveHint": "A delivery helper link is active for this order.",
+  "orderSendDeliveryLinkButton": "Send Delivery Link to Helper",
+  "orderItemsHeading": "Items ({count})",
+  "@orderItemsHeading": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "orderEditItemsHint": "Uncheck if unavailable",
+  "orderItemUnavailableBadge": "Unavailable (removed)",
+  "orderItemReduceQtyTooltip": "Reduce quantity by 1",
+  "orderSubtotalLabel": "Items Total",
+  "orderDeliveryFeeLabel": "Delivery Charge",
+  "orderDeliveryFeeFree": "Free",
+  "orderGrandTotalLabel": "Total to Collect",
+  "orderMarkReadyButton": "Mark Ready",
+  "orderMarkPickedUpButton": "Mark Picked Up",
+  "orderOutForDeliveryButton": "Out for Delivery",
+  "orderMarkDeliveredButton": "Mark Delivered",
+  "orderPaymentConfirmedSummary": "Payment Received ({method})",
+  "@orderPaymentConfirmedSummary": {
+    "placeholders": {
+      "method": {
+        "type": "String"
+      }
+    }
+  },
+  "orderPaymentHeading": "Payment Confirmation",
+  "orderPaymentUpiVerifyReminder": "Confirm in your own UPI app or soundbox before tapping.",
+  "orderMarkPaidCashButton": "Cash Received",
+  "orderMarkPaidUpiButton": "UPI Received",
+  "orderItemUpdatedNotified": "Order total updated and customer notified.",
+  "orderPaymentRecordedToast": "Payment marked as received.",
+  "orderDeliveryShareMessage": "ParamKirana Delivery · Order #{orderNumber} ({totalFormatted}). Open link for address & Mark Delivered: {linkUrl}",
+  "@orderDeliveryShareMessage": {
+    "placeholders": {
+      "orderNumber": {
+        "type": "String"
+      },
+      "totalFormatted": {
+        "type": "String"
+      },
+      "linkUrl": {
+        "type": "String"
+      }
+    }
+  },
+  "orderDeliveryLinkCopiedToast": "Delivery helper link copied to clipboard.",
+  "orderCannotRemoveAllItemsError": "You cannot remove all items. Cancel the order if nothing is in stock.",
+  "orderRequiresInternetError": "Internet connection needed to update orders. Please retry.",
+  "itemsSearchHint": "Search items (e.g., Salt, Milk, Dal)",
+  "itemsAllCategories": "All",
+  "itemsEmptyMessage": "No items in your shop yet. Add items from the catalog or add your own item.",
+  "itemsNoSearchMatches": "No items match your search.",
+  "itemsAddFromCatalogButton": "Add from Catalog",
+  "itemsAddCustomButton": "Add Custom Item",
+  "itemsInStockLabel": "In Stock",
+  "itemsOutOfStockLabel": "Out of Stock",
+  "itemsMrpLabel": "MRP {mrp}",
+  "@itemsMrpLabel": {
+    "placeholders": {
+      "mrp": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsPendingReviewBadge": "Pending Review",
+  "itemsLooseWeightsButton": "Weights: {steps}",
+  "@itemsLooseWeightsButton": {
+    "placeholders": {
+      "steps": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsPriceKeypadTitle": "Update Price",
+  "itemsPriceAboveMrpWarning": "Warning: Selling price is higher than MRP ({mrp}). Customers may complain or avoid buying.",
+  "@itemsPriceAboveMrpWarning": {
+    "placeholders": {
+      "mrp": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsPriceMustBePositive": "Enter a price greater than ₹0.",
+  "itemsPriceSaveButton": "Save Price",
+  "itemsPriceSavedOfflineToast": "Price saved. Syncing when online.",
+  "itemsStockSavedOfflineToast": "Stock updated.",
+  "itemsWeightsDialogTitle": "Loose Item Weight Choices",
+  "itemsWeightsDialogSubtitle": "Pick the weights customers can order:",
+  "itemsWeightsAtLeastOneError": "Pick at least one weight option.",
+  "itemsWeightsSaveButton": "Save Weights",
+  "itemsCatalogSheetTitle": "Add from Master Catalog",
+  "itemsCatalogSearchHint": "Search master catalog...",
+  "itemsCatalogAlreadyAdded": "Added",
+  "itemsCatalogAddButton": "Add",
+  "itemsCatalogAddedToast": "Added {name} to your shop.",
+  "@itemsCatalogAddedToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "itemsCustomSheetTitle": "Add Custom Item",
+  "itemsCustomNameLabel": "Item Name",
+  "itemsCustomNameHint": "e.g., Homemade Ghee 500 ml",
+  "itemsCustomCategoryLabel": "Category",
+  "itemsCustomPriceLabel": "Selling Price (₹)",
+  "itemsCustomMrpLabel": "MRP (₹, optional)",
+  "itemsCustomLooseToggle": "Sold loose by weight (g / kg)",
+  "itemsCustomPhotoButton": "Add Item Photo (Optional)",
+  "itemsCustomPhotoSelected": "Photo attached",
+  "itemsCustomSaveButton": "Add Item to Shop",
+  "itemsCustomAddedToast": "Custom item added (sent for quick review).",
+  "itemsCustomValidationError": "Please enter an item name and valid price.",
+  "shareShopLinkHeading": "Your Online Shop Link",
+  "shareShopLinkSubtitle": "Send this link to regular customers — no app download needed.",
+  "shareCopyLinkButton": "Copy Link",
+  "shareLinkCopiedToast": "Shop link copied!",
+  "shareWhatsAppButton": "Share on WhatsApp",
+  "shareWhatsAppMessage": "Order groceries online from {shopName}! No app needed. Open our shop: {shopUrl}",
+  "@shareWhatsAppMessage": {
+    "placeholders": {
+      "shopName": {
+        "type": "String"
+      },
+      "shopUrl": {
+        "type": "String"
+      }
+    }
+  },
+  "shareWhatsAppCopiedFallback": "WhatsApp message copied. Paste it in your customer group!",
+  "shareQrPosterHeading": "Printable Shop QR Poster",
+  "shareQrPosterSubtitle": "Print and stick on your shop counter or delivery bags.",
+  "shareQrPosterScanCaption": "Scan to Order Online — No App Needed",
+  "shareQrGenerateButton": "Share / Save QR Poster",
+  "shareQrGeneratingButton": "Preparing Poster...",
+  "shareQrPosterReadyToast": "QR Poster ready ({sizeKb} KB PNG).",
+  "@shareQrPosterReadyToast": {
+    "placeholders": {
+      "sizeKb": {
+        "type": "int"
+      }
+    }
+  },
+  "shareDailySummaryHeading": "Today's Summary",
+  "shareSummaryAcceptedLabel": "Accepted",
+  "shareSummarySalesLabel": "Sales",
+  "shareSummaryPendingPayLabel": "Pending Pay",
+  "shareSummaryDeliveredLabel": "Delivered",
+  "moreEditShopTitle": "Edit Shop Details",
+  "moreEditShopSubtitle": "Name, hours, delivery charge, UPI ID & FSSAI",
+  "moreAlertsSubtitle": "Fix battery saver so order bell always rings",
+  "moreLanguageTitle": "App Language",
+  "moreCallSupportTitle": "Call ParamKirana Support",
+  "moreCallSupportSubtitle": "Mon–Sun, 8 AM – 9 PM · {phone}",
+  "@moreCallSupportSubtitle": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "moreSupportCopiedToast": "Support number copied: {phone}",
+  "@moreSupportCopiedToast": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "moreHelpVideosTitle": "60-Second Help Videos",
+  "moreHelpVideosSubtitle": "Quick guides on orders & pricing (coming soon)",
+  "morePrivacyTitle": "Data & Privacy (DPDP)",
+  "morePrivacySubtitle": "Consent details, data export & deletion requests",
+  "editShopScreenTitle": "Edit Shop Details",
+  "editShopSaveButton": "Save Changes",
+  "editShopSavedToast": "Shop details updated.",
+  "editShopHoursOpenLabel": "Open Time (HH:MM)",
+  "editShopHoursCloseLabel": "Close Time (HH:MM)",
+  "editShopDeliveryPincodesLabel": "Delivery Pincodes (comma separated)",
+  "dpdpScreenTitle": "Data & Privacy (DPDP)",
+  "dpdpMinimalDataHeading": "What we store",
+  "dpdpMinimalDataBody": "ParamKirana stores only the minimum information needed to run your shop: your phone number, shop profile & UPI ID, catalog items, and customer order records.",
+  "dpdpConsentBadge": "DPDP Consent Version 1.0 recorded",
+  "dpdpExportButton": "Export My Shop Data (JSON)",
+  "dpdpExportCopiedToast": "Shop data summary copied to clipboard.",
+  "dpdpClearCacheButton": "Clear Offline Cache on This Phone",
+  "dpdpCacheClearedToast": "Local cache cleared. Fresh data will sync automatically.",
+  "dpdpDeleteAccountButton": "Request Account & Store Deletion",
+  "dpdpDeleteDialogTitle": "Delete your store & account?",
+  "dpdpDeleteDialogBody": "Your shop page will be taken offline and your personal data scheduled for deletion under DPDP rules. Completed order records required for tax/legal compliance are retained securely as required by law.",
+  "dpdpDeleteConfirmButton": "Submit Deletion Request",
+  "dpdpDeleteSubmittedToast": "Deletion request logged. Our team will confirm on your registered phone within 24 hours."
 }

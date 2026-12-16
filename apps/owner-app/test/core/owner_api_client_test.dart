@@ -312,5 +312,184 @@ void main() {
       expect(session?.user.role, 'OWNER');
       expect(session?.user.storeId, 'store-99');
     });
+
+    test('bulkAddCatalog parses server-generated StoreProduct UUIDs and counts',
+        () async {
+      final tokenStorage = InMemoryTokenStorage(
+        initialSession: const AuthSession(
+          accessToken: 'owner-jwt',
+          refreshToken: 'refresh-token-1234567890',
+          deviceId: 'device-abc',
+          user: AuthUser(
+            id: 'owner-1',
+            role: 'OWNER',
+            phoneMasked: '98XXXX3210',
+            storeId: 'store-1',
+          ),
+        ),
+      );
+
+      final mainDio = Dio(BaseOptions(baseUrl: 'https://api.test'));
+      mainDio.httpClientAdapter = _MockHttpAdapter((options) async {
+        expect(options.path, '/api/v1/owner/catalog/bulk-add');
+        return _jsonResponse({
+          'addedCount': 1,
+          'skippedCount': 1,
+          'items': [
+            {
+              'id': 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d',
+              'storeId': 'store-1',
+              'masterProductId': 'mp-salt',
+              'categoryId': 'cat-staples',
+              'pricePaise': 2800,
+              'mrpPaise': 3000,
+              'unitType': 'PACKED',
+              'weightStepsGrams': <int>[],
+              'inStock': true,
+              'isFeatured': false,
+              'reviewStatus': 'APPROVED',
+              'updatedAt': '2026-12-16T10:00:00.000Z',
+              'masterProduct': {
+                'nameEn': 'Tata Salt 1 kg',
+                'brand': 'Tata',
+                'packSizeLabel': '1 kg',
+              },
+              'category': {
+                'nameEn': 'Staples',
+              },
+            },
+          ],
+          'warnings': const <Object>[],
+        });
+      });
+
+      final client = OwnerApiClient(tokenStorage: tokenStorage, dio: mainDio);
+      final res = await client.bulkAddCatalog(
+        masterProductIds: const ['mp-salt', 'mp-existing'],
+      );
+
+      expect(res.addedCount, 1);
+      expect(res.skippedCount, 1);
+      expect(res.items, hasLength(1));
+      expect(res.items.single.id, 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d');
+      expect(res.items.single.nameEn, 'Tata Salt 1 kg');
+    });
+
+    test(
+        'getDailySummary and getOwnerStore parse pendingPaymentsCount and align acceptedOrders',
+        () async {
+      final tokenStorage = InMemoryTokenStorage(
+        initialSession: const AuthSession(
+          accessToken: 'owner-jwt',
+          refreshToken: 'refresh-token-1234567890',
+          deviceId: 'device-abc',
+          user: AuthUser(
+            id: 'owner-1',
+            role: 'OWNER',
+            phoneMasked: '98XXXX3210',
+            storeId: 'store-1',
+          ),
+        ),
+      );
+
+      final mainDio = Dio(BaseOptions(baseUrl: 'https://api.test'));
+      mainDio.httpClientAdapter = _MockHttpAdapter((options) async {
+        if (options.path == '/api/v1/owner/summary/daily') {
+          return _jsonResponse({
+            'dateIst': '2026-12-16',
+            'totalOrders': 10,
+            'placedOrders': 1,
+            'acceptedOrders': 2,
+            'readyOrders': 1,
+            'outForDeliveryOrders': 2,
+            'deliveredOrders': 4,
+            'grossSalesPaise': 312000,
+            'pendingPaymentsCount': 3,
+          });
+        }
+        return _jsonResponse({
+          'store': {
+            'id': 'store-1',
+            'slug': 'ravi-stores',
+            'name': 'Ravi Stores',
+          },
+          'featureFlags': {'ai_assistant_enabled': false},
+          'todaySummary': {
+            'dateIst': '2026-12-16',
+            'totalOrders': 10,
+            'pendingOrders': 1,
+            'acceptedOrders': 5,
+            'deliveredOrders': 4,
+            'grossSalesPaise': 312000,
+            'pendingPaymentsCount': 3,
+          },
+        });
+      });
+
+      final client = OwnerApiClient(tokenStorage: tokenStorage, dio: mainDio);
+      final daily = await client.getDailySummary();
+      final overview = await client.getOwnerStore();
+
+      expect(daily.pendingPaymentCount, 3);
+      expect(daily.acceptedOrders, 5);
+      expect(overview.todaySummary.pendingPaymentCount, 3);
+      expect(overview.todaySummary.acceptedOrders, 5);
+    });
+
+    test('uploadCatalogImage prefers cardUrl and Zod 400 errors extract issues message',
+        () async {
+      final tokenStorage = InMemoryTokenStorage(
+        initialSession: const AuthSession(
+          accessToken: 'owner-jwt',
+          refreshToken: 'refresh-token-1234567890',
+          deviceId: 'device-abc',
+          user: AuthUser(
+            id: 'owner-1',
+            role: 'OWNER',
+            phoneMasked: '98XXXX3210',
+            storeId: 'store-1',
+          ),
+        ),
+      );
+
+      final mainDio = Dio(BaseOptions(baseUrl: 'https://api.test'));
+      mainDio.httpClientAdapter = _MockHttpAdapter((options) async {
+        if (options.path == '/api/v1/owner/catalog/upload-image') {
+          return _jsonResponse({
+            'thumbUrl': '/uploads/thumb.webp',
+            'cardUrl': '/uploads/card.webp',
+          });
+        }
+        return _jsonResponse(
+          {
+            'code': 'VALIDATION_ERROR',
+            'issues': [
+              {'path': 'pincode', 'message': 'Enter a valid 6-digit Indian pincode'},
+            ],
+          },
+          400,
+        );
+      });
+
+      final client = OwnerApiClient(tokenStorage: tokenStorage, dio: mainDio);
+      final url = await client.uploadCatalogImage(
+        bytes: const [1, 2, 3],
+        fileName: 'shop.jpg',
+      );
+      expect(url, '/uploads/card.webp');
+
+      await expectLater(
+        client.updateOwnerStore({'pincode': '000000'}),
+        throwsA(
+          isA<OwnerApiException>()
+              .having((e) => e.code, 'code', 'VALIDATION_ERROR')
+              .having(
+                (e) => e.message,
+                'message',
+                'Enter a valid 6-digit Indian pincode',
+              ),
+        ),
+      );
+    });
   });
 }

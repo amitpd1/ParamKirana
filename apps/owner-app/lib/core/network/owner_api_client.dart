@@ -80,7 +80,7 @@ abstract class OwnerApiGateway {
     int limit = 50,
   });
 
-  Future<int> bulkAddCatalog({
+  Future<BulkAddCatalogResult> bulkAddCatalog({
     required List<String> masterProductIds,
     int defaultDiscountPercent = 0,
   });
@@ -96,11 +96,46 @@ abstract class OwnerApiGateway {
     required Map<String, dynamic> patch,
   });
 
+  Future<CreateCustomItemResult> createCustomItem(
+    CreateCustomItemRequest request,
+  );
+
+  Future<TodayStoreSummary> getDailySummary({String? dateIst});
+
   Future<OwnerOrdersPage> listOrders({
     String? status,
     String? dateIst,
     String? cursor,
     int limit = 50,
+  });
+
+  Future<OwnerOrderDto> getOrderDetail(String orderId);
+
+  Future<OwnerOrderDto> acceptOrder({
+    required String orderId,
+    required int estimatedReadyMinutes,
+  });
+
+  Future<OwnerOrderDto> rejectOrder({
+    required String orderId,
+    required String reason,
+  });
+
+  Future<OrderItemsEditResult> editOrderItems({
+    required String orderId,
+    required List<OrderItemEditPatch> updates,
+  });
+
+  Future<OrderStatusTransitionResult> transitionOrderStatus({
+    required String orderId,
+    required String toStatus,
+    String? reason,
+  });
+
+  Future<PaymentReceivedResult> markPaymentReceived({
+    required String orderId,
+    String? method,
+    int? amountPaise,
   });
 }
 
@@ -329,7 +364,8 @@ class OwnerApiClient implements OwnerApiGateway {
         options: Options(contentType: 'multipart/form-data'),
       );
       final data = response.data ?? const <String, dynamic>{};
-      final url = (data['mediumUrl'] as String?) ??
+      final url = (data['cardUrl'] as String?) ??
+          (data['mediumUrl'] as String?) ??
           (data['url'] as String?) ??
           (data['thumbUrl'] as String?);
       if (url == null || url.isEmpty) {
@@ -369,7 +405,7 @@ class OwnerApiClient implements OwnerApiGateway {
   }
 
   @override
-  Future<int> bulkAddCatalog({
+  Future<BulkAddCatalogResult> bulkAddCatalog({
     required List<String> masterProductIds,
     int defaultDiscountPercent = 0,
   }) async {
@@ -383,7 +419,9 @@ class OwnerApiClient implements OwnerApiGateway {
           'defaultDiscountPercent': defaultDiscountPercent,
         },
       );
-      return (response.data?['addedCount'] as num?)?.toInt() ?? 0;
+      return BulkAddCatalogResult.fromJson(
+        response.data ?? const <String, dynamic>{},
+      );
     });
   }
 
@@ -424,6 +462,32 @@ class OwnerApiClient implements OwnerApiGateway {
   }
 
   @override
+  Future<CreateCustomItemResult> createCustomItem(
+    CreateCustomItemRequest request,
+  ) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/catalog/custom-item',
+        data: request.toJson(),
+      );
+      return CreateCustomItemResult.fromJson(response.data!);
+    });
+  }
+
+  @override
+  Future<TodayStoreSummary> getDailySummary({String? dateIst}) async {
+    return _guard(() async {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/owner/summary/daily',
+        queryParameters: {
+          if (dateIst != null && dateIst.isNotEmpty) 'date': dateIst,
+        },
+      );
+      return TodayStoreSummary.fromJson(response.data!);
+    });
+  }
+
+  @override
   Future<OwnerOrdersPage> listOrders({
     String? status,
     String? dateIst,
@@ -441,6 +505,106 @@ class OwnerApiClient implements OwnerApiGateway {
         },
       );
       return OwnerOrdersPage.fromJson(response.data!);
+    });
+  }
+
+  @override
+  Future<OwnerOrderDto> getOrderDetail(String orderId) async {
+    return _guard(() async {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId',
+      );
+      return OwnerOrderDto.fromJson(
+        response.data!['order'] as Map<String, dynamic>,
+      );
+    });
+  }
+
+  @override
+  Future<OwnerOrderDto> acceptOrder({
+    required String orderId,
+    required int estimatedReadyMinutes,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId/accept',
+        data: {
+          'estimatedReadyMinutes': estimatedReadyMinutes,
+        },
+      );
+      return OwnerOrderDto.fromJson(
+        response.data!['order'] as Map<String, dynamic>,
+      );
+    });
+  }
+
+  @override
+  Future<OwnerOrderDto> rejectOrder({
+    required String orderId,
+    required String reason,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId/reject',
+        data: {
+          'reason': reason,
+        },
+      );
+      return OwnerOrderDto.fromJson(
+        response.data!['order'] as Map<String, dynamic>,
+      );
+    });
+  }
+
+  @override
+  Future<OrderItemsEditResult> editOrderItems({
+    required String orderId,
+    required List<OrderItemEditPatch> updates,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.patch<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId/items',
+        data: {
+          'updates': updates.map((u) => u.toJson()).toList(),
+        },
+      );
+      return OrderItemsEditResult.fromJson(response.data!);
+    });
+  }
+
+  @override
+  Future<OrderStatusTransitionResult> transitionOrderStatus({
+    required String orderId,
+    required String toStatus,
+    String? reason,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId/status',
+        data: {
+          'toStatus': toStatus,
+          if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+        },
+      );
+      return OrderStatusTransitionResult.fromJson(response.data!);
+    });
+  }
+
+  @override
+  Future<PaymentReceivedResult> markPaymentReceived({
+    required String orderId,
+    String? method,
+    int? amountPaise,
+  }) async {
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/orders/$orderId/payment-received',
+        data: {
+          if (method != null && method.isNotEmpty) 'method': method,
+          if (amountPaise != null) 'amountPaise': amountPaise,
+        },
+      );
+      return PaymentReceivedResult.fromJson(response.data!);
     });
   }
 
@@ -467,10 +631,20 @@ class OwnerApiClient implements OwnerApiGateway {
     if (responseData is Map<String, dynamic>) {
       code = responseData['code'] as String?;
       final rawMessage = responseData['message'];
+      final rawIssues = responseData['issues'];
       if (rawMessage is String && rawMessage.isNotEmpty) {
         message = rawMessage;
       } else if (rawMessage is List && rawMessage.isNotEmpty) {
         message = rawMessage.first.toString();
+      } else if (rawIssues is List && rawIssues.isNotEmpty) {
+        final firstIssue = rawIssues.first;
+        if (firstIssue is Map<String, dynamic> &&
+            firstIssue['message'] is String &&
+            (firstIssue['message'] as String).isNotEmpty) {
+          message = firstIssue['message'] as String;
+        } else {
+          message = firstIssue.toString();
+        }
       }
     } else if (!isNetwork && err.message != null) {
       message = SafeLogger.sanitizeString(err.message!);

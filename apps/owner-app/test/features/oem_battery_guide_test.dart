@@ -189,37 +189,39 @@ void main() {
       ),
     );
 
-    addTearDown(() async {
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ownerApiProvider.overrideWithValue(api),
+            tokenStorageProvider.overrideWithValue(storage),
+            ownerDatabaseProvider.overrideWithValue(db),
+            connectivityMonitorProvider.overrideWithValue(connectivity),
+            orderAlarmBridgeProvider.overrideWithValue(alarmBridge),
+          ],
+          child: const ParamKiranaOwnerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final banner = find.byKey(const Key('home_alert_health_warning_banner'));
+      expect(banner, findsOneWidget);
+
+      await tester.tap(banner);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Keep Alerts Working'), findsOneWidget);
+      expect(find.text('Phone: Vivo / iQOO'), findsOneWidget);
+      expect(
+        find.textContaining('High background power consumption'),
+        findsOneWidget,
+      );
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
       alarmBridge.dispose();
       await connectivity.dispose();
       await db.close();
-    });
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          ownerApiProvider.overrideWithValue(api),
-          tokenStorageProvider.overrideWithValue(storage),
-          ownerDatabaseProvider.overrideWithValue(db),
-          connectivityMonitorProvider.overrideWithValue(connectivity),
-          orderAlarmBridgeProvider.overrideWithValue(alarmBridge),
-        ],
-        child: const ParamKiranaOwnerApp(),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final banner = find.byKey(const Key('home_alert_health_warning_banner'));
-    expect(banner, findsOneWidget);
-
-    await tester.tap(banner);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Keep Alerts Working'), findsOneWidget);
-    expect(find.text('Phone: Vivo / iQOO'), findsOneWidget);
-    expect(
-      find.textContaining('High background power consumption'),
-      findsOneWidget,
-    );
+    }
   });
 }
