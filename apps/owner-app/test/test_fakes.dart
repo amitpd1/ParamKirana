@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:paramkirana_owner/core/alerts/order_alarm_bridge.dart';
+import 'package:paramkirana_owner/core/alerts/order_alarm_models.dart';
 import 'package:paramkirana_owner/core/feature_flags.dart';
 import 'package:paramkirana_owner/core/formatters/indian_formatters.dart';
 import 'package:paramkirana_owner/core/models/owner_models.dart';
@@ -320,6 +322,117 @@ class FakeLocationCaptureService implements LocationCaptureService {
 
   @override
   Future<GpsPin?> captureCurrentLocation() async => pinToReturn;
+}
+
+class FakeOrderAlarmBridge implements OrderAlarmBridge {
+  FakeOrderAlarmBridge({
+    this.healthStatus = const AlertHealthStatus.healthyDefault(),
+    this.ringing = false,
+    this.activeOrder,
+  });
+
+  AlertHealthStatus healthStatus;
+  bool ringing;
+  OrderAlarmPayload? activeOrder;
+
+  final List<OrderAlarmPayload> startedAlarms = [];
+  final List<String?> stoppedOrderIds = [];
+  int openAutostartCalls = 0;
+  int requestIgnoreBatteryCalls = 0;
+  int openNotificationCalls = 0;
+  int openBatteryCalls = 0;
+  int checkHealthCalls = 0;
+
+  final StreamController<OrderAlarmPayload> _incomingController =
+      StreamController<OrderAlarmPayload>.broadcast();
+  final StreamController<OrderAlarmCancellation> _cancelledController =
+      StreamController<OrderAlarmCancellation>.broadcast();
+  final StreamController<String> _fcmTokenController =
+      StreamController<String>.broadcast();
+
+  void emitIncomingAlert(OrderAlarmPayload payload) {
+    ringing = true;
+    activeOrder = payload;
+    _incomingController.add(payload);
+  }
+
+  void emitAlarmCancelled({String? orderId, String? reason}) {
+    ringing = false;
+    activeOrder = null;
+    _cancelledController.add(
+      OrderAlarmCancellation(orderId: orderId, reason: reason),
+    );
+  }
+
+  @override
+  Stream<OrderAlarmPayload> get incomingOrderAlerts =>
+      _incomingController.stream;
+
+  @override
+  Stream<OrderAlarmCancellation> get alarmCancelledEvents =>
+      _cancelledController.stream;
+
+  @override
+  Stream<String> get fcmTokenRefreshes => _fcmTokenController.stream;
+
+  @override
+  Future<bool> startAlarm(OrderAlarmPayload payload) async {
+    startedAlarms.add(payload);
+    ringing = true;
+    activeOrder = payload;
+    return true;
+  }
+
+  @override
+  Future<bool> stopAlarm({String? orderId, String? reason}) async {
+    stoppedOrderIds.add(orderId);
+    ringing = false;
+    activeOrder = null;
+    return true;
+  }
+
+  @override
+  Future<bool> isAlarmRinging() async => ringing;
+
+  @override
+  Future<OrderAlarmPayload?> getActiveAlarmOrder() async => activeOrder;
+
+  @override
+  Future<AlertHealthStatus> checkBatteryOptimization() async {
+    checkHealthCalls += 1;
+    return healthStatus;
+  }
+
+  @override
+  Future<bool> requestIgnoreBatteryOptimization() async {
+    requestIgnoreBatteryCalls += 1;
+    return true;
+  }
+
+  @override
+  Future<bool> openOemAutostartSettings() async {
+    openAutostartCalls += 1;
+    return true;
+  }
+
+  @override
+  Future<bool> openNotificationSettings() async {
+    openNotificationCalls += 1;
+    return true;
+  }
+
+  @override
+  Future<bool> openBatterySettings() async {
+    openBatteryCalls += 1;
+    return true;
+  }
+
+  @override
+  void dispose() {
+    unawaited(_incomingController.close());
+    unawaited(_cancelledController.close());
+    unawaited(_fcmTokenController.close());
+  }
 }
 
 OwnerStoreProfile sampleStoreProfile({

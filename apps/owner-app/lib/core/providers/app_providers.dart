@@ -6,6 +6,8 @@ import '../../features/auth/auth_controller.dart';
 import '../../features/auth/sms_retriever_service.dart';
 import '../../features/onboarding/onboarding_controller.dart';
 import '../../features/onboarding/onboarding_services.dart';
+import '../alerts/alert_health_controller.dart';
+import '../alerts/order_alarm_bridge.dart';
 import '../auth/token_storage.dart';
 import '../db/database_connection.dart';
 import '../db/owner_database.dart';
@@ -71,6 +73,20 @@ final shopPhotoPickerProvider = Provider<ShopPhotoPicker>(
 
 final locationCaptureProvider = Provider<LocationCaptureService>(
   (ref) => GeolocatorLocationCaptureService(),
+);
+
+final orderAlarmBridgeProvider = Provider<OrderAlarmBridge>((ref) {
+  final bridge = MethodChannelOrderAlarmBridge();
+  ref.onDispose(bridge.dispose);
+  return bridge;
+});
+
+final alertHealthControllerProvider =
+    StateNotifierProvider<AlertHealthController, AlertHealthState>(
+  (ref) => AlertHealthController(
+    bridge: ref.watch(orderAlarmBridgeProvider),
+    logger: ref.watch(safeLoggerProvider),
+  ),
 );
 
 final authControllerProvider = StateNotifierProvider<AuthController, AuthState>(

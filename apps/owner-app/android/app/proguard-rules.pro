@@ -1,0 +1,2 @@
+-keep class com.paramkirana.owner.alerts.** { *; }
+-keepattributes *Annotation*

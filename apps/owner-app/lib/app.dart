@@ -5,6 +5,7 @@ import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/alerts/oem_battery_guide_screen.dart';
 import 'core/feature_flags.dart';
 import 'core/providers/app_providers.dart';
 import 'features/auth/auth_controller.dart';
@@ -112,9 +113,28 @@ class _OwnerHomeShellState extends ConsumerState<OwnerHomeShell> {
   int _selectedIndex = 0;
 
   @override
+  void initState() {
+    super.initState();
+    Future.microtask(
+      () => ref.read(alertHealthControllerProvider.notifier).refreshHealth(),
+    );
+  }
+
+  void _openBatteryGuide() {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const OemBatteryGuideScreen(),
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final authState = ref.watch(authControllerProvider);
+    final alertState = ref.watch(alertHealthControllerProvider);
     final store = authState.storeOverview?.store;
     final isOpen = store?.isOpenNow ?? true;
 
@@ -132,34 +152,93 @@ class _OwnerHomeShellState extends ConsumerState<OwnerHomeShell> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _selectedIndex,
+      body: Column(
         children: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                l10n.emptyOrdersToday,
-                textAlign: TextAlign.center,
+          if (!alertState.health.isHealthy)
+            Material(
+              color: const Color(0xFFFEF3C7),
+              child: InkWell(
+                key: const Key('home_alert_health_warning_banner'),
+                onTap: _openBatteryGuide,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        color: Color(0xFF92400E),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          l10n.alertsHomeWarningBanner,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF78350F),
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right,
+                        color: Color(0xFF92400E),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-          Center(child: Text(l10n.itemsTabTitle)),
-          Center(child: Text(l10n.shareTabTitle)),
-          Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+          Expanded(
+            child: IndexedStack(
+              index: _selectedIndex,
               children: [
-                Text(l10n.moreTabTitle),
-                const SizedBox(height: 16),
-                OutlinedButton(
-                  key: const Key('more_logout_button'),
-                  onPressed: () {
-                    unawaited(
-                      ref.read(authControllerProvider.notifier).logout(),
-                    );
-                  },
-                  child: Text(l10n.moreLogoutButton),
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      l10n.emptyOrdersToday,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+                Center(child: Text(l10n.itemsTabTitle)),
+                Center(child: Text(l10n.shareTabTitle)),
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(l10n.moreTabTitle),
+                        const SizedBox(height: 16),
+                        FilledButton.tonalIcon(
+                          key: const Key('more_keep_alerts_working_button'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(240, 52),
+                          ),
+                          onPressed: _openBatteryGuide,
+                          icon: const Icon(Icons.notifications_active),
+                          label: Text(l10n.alertsGuideTitle),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          key: const Key('more_logout_button'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(240, 48),
+                          ),
+                          onPressed: () {
+                            unawaited(
+                              ref
+                                  .read(authControllerProvider.notifier)
+                                  .logout(),
+                            );
+                          },
+                          child: Text(l10n.moreLogoutButton),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
