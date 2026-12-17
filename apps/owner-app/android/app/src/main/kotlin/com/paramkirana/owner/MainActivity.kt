@@ -3,6 +3,7 @@ package com.paramkirana.owner
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.paramkirana.owner.ai.OnDeviceAiMethodChannelHandler
 import com.paramkirana.owner.alerts.OrderAlarmEventBus
 import com.paramkirana.owner.alerts.OrderAlarmMethodChannelHandler
 import com.paramkirana.owner.alerts.OrderAlarmService
@@ -13,11 +14,17 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var orderAlarmHandler: OrderAlarmMethodChannelHandler? = null
+    private var onDeviceAiHandler: OnDeviceAiMethodChannelHandler? = null
     private var shareChannel: MethodChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         orderAlarmHandler = OrderAlarmMethodChannelHandler(
+            context = applicationContext,
+            messenger = flutterEngine.dartExecutor.binaryMessenger,
+        ).also { it.attach() }
+
+        onDeviceAiHandler = OnDeviceAiMethodChannelHandler(
             context = applicationContext,
             messenger = flutterEngine.dartExecutor.binaryMessenger,
         ).also { it.attach() }
@@ -142,6 +149,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         orderAlarmHandler?.detach()
         orderAlarmHandler = null
+        onDeviceAiHandler?.detach()
+        onDeviceAiHandler = null
         shareChannel?.setMethodCallHandler(null)
         shareChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
