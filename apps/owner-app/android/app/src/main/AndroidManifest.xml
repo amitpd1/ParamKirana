@@ -11,6 +11,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Android 11+ package visibility for optional on-device AICore detection -->
+    <queries>
+        <package android:name="com.google.android.aicore" />
+    </queries>
+
     <application
         android:label="ParamKirana Owner"
         android:name="${applicationName}"
@@ -56,6 +61,12 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- Isolated on-device AI engine process (OOM here can never kill OrderAlarmService) -->
+        <service
+            android:name=".ai.OnDeviceAiService"
+            android:exported="false"
+            android:process=":ai_engine" />
 
         <!-- Notification action receiver (Silence / Acknowledge) -->
         <receiver
