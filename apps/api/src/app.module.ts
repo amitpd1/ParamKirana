@@ -8,8 +8,10 @@ import { isDevToolsEnabled } from './common/env-security';
 import { DevSimulatorController } from './dev-tools/dev-simulator.controller';
 import { RealtimeGateway } from './events/realtime.gateway';
 import { HealthController } from './health/health.controller';
+import { AdSlotsModule } from './modules/ad-slots/ad-slots.module';
 import { AgentGatewayModule } from './modules/agent-gateway/agent-gateway.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
+import { FeatureFlagsModule } from './modules/feature-flags/feature-flags.module';
 import { OwnerAuthModule } from './modules/owner-auth/owner-auth.module';
 import { OwnerCatalogModule } from './modules/owner-catalog/owner-catalog.module';
 import { OwnerOrdersModule } from './modules/owner-orders/owner-orders.module';
@@ -22,6 +24,8 @@ const devToolsEnabled = isDevToolsEnabled();
     EventEmitterModule.forRoot(),
     CoreModule,
     AdaptersModule,
+    FeatureFlagsModule,
+    AdSlotsModule,
     OwnerAuthModule,
     StoresModule,
     OwnerCatalogModule,

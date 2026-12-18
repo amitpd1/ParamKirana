@@ -378,3 +378,38 @@ export const JoinOrderRoomSchema = z.object({
   orderId: z.string().uuid(),
 });
 export type JoinOrderRoomInput = z.infer<typeof JoinOrderRoomSchema>;
+
+// --- Ad Slot & Contextual Ad Event Schemas ---
+export const AD_PAGE_TYPES = [
+  'STORE_HOME',
+  'CATEGORY',
+  'SEARCH',
+  'CART',
+  'ORDER_CONFIRMED',
+] as const;
+export type AdPageType = (typeof AD_PAGE_TYPES)[number];
+export const AdPageTypeSchema = z.enum(AD_PAGE_TYPES);
+
+export const AD_EVENT_TYPES = [
+  'IMPRESSION',
+  'VIEWABLE',
+  'CLICK',
+  'ADD_TO_CART',
+  'ATTRIBUTED_ORDER',
+] as const;
+export type AdEventType = (typeof AD_EVENT_TYPES)[number];
+export const AdEventTypeSchema = z.enum(AD_EVENT_TYPES);
+
+export const RecordAdEventSchema = z
+  .object({
+    slotKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^[A-Z0-9_]+$/, 'Slot key must contain uppercase letters, numbers, or underscores'),
+    eventType: AdEventTypeSchema,
+    campaignId: z.string().trim().min(1).max(64).optional(),
+  })
+  .strict();
+export type RecordAdEventInput = z.infer<typeof RecordAdEventSchema>;
