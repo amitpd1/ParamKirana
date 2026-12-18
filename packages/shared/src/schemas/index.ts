@@ -413,3 +413,80 @@ export const RecordAdEventSchema = z
   })
   .strict();
 export type RecordAdEventInput = z.infer<typeof RecordAdEventSchema>;
+
+// --- Storefront Theme Palettes & Public Query Schemas ---
+export interface StoreThemePalette {
+  key: ThemePaletteKey;
+  name: string;
+  primaryHex: string;
+  primaryForegroundHex: string;
+  surfaceHex: string;
+  accentHex: string;
+}
+
+export const STORE_THEME_PALETTES: Readonly<Record<ThemePaletteKey, StoreThemePalette>> = {
+  emerald: {
+    key: 'emerald',
+    name: 'Emerald Kirana',
+    primaryHex: '#047857',
+    primaryForegroundHex: '#FFFFFF',
+    surfaceHex: '#ECFDF5',
+    accentHex: '#065F46',
+  },
+  saffron: {
+    key: 'saffron',
+    name: 'Saffron Spice',
+    primaryHex: '#B45309',
+    primaryForegroundHex: '#FFFFFF',
+    surfaceHex: '#FFFBEB',
+    accentHex: '#92400E',
+  },
+  indigo: {
+    key: 'indigo',
+    name: 'Indigo Market',
+    primaryHex: '#3730A3',
+    primaryForegroundHex: '#FFFFFF',
+    surfaceHex: '#EEF2FF',
+    accentHex: '#312E81',
+  },
+  terracotta: {
+    key: 'terracotta',
+    name: 'Terracotta Fresh',
+    primaryHex: '#9A3412',
+    primaryForegroundHex: '#FFFFFF',
+    surfaceHex: '#FFF7ED',
+    accentHex: '#7C2D12',
+  },
+  slate: {
+    key: 'slate',
+    name: 'Slate Classic',
+    primaryHex: '#1E293B',
+    primaryForegroundHex: '#FFFFFF',
+    surfaceHex: '#F8FAFC',
+    accentHex: '#0F172A',
+  },
+};
+
+export function resolveThemePalette(key?: string | null): StoreThemePalette {
+  if (key && Object.prototype.hasOwnProperty.call(STORE_THEME_PALETTES, key)) {
+    return STORE_THEME_PALETTES[key as ThemePaletteKey];
+  }
+  return STORE_THEME_PALETTES.emerald;
+}
+
+export const StoresByPincodeQuerySchema = z.object({
+  pincode: IndianPincodeSchema,
+});
+export type StoresByPincodeQuery = z.infer<typeof StoresByPincodeQuerySchema>;
+
+export const StorefrontCatalogQuerySchema = z.object({
+  q: z.string().trim().min(1).max(100).optional(),
+  categoryId: z.string().uuid().optional(),
+  featured: z
+    .enum(['true', 'false'])
+    .transform((val) => val === 'true')
+    .optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(24),
+});
+export type StorefrontCatalogQuery = z.infer<typeof StorefrontCatalogQuerySchema>;

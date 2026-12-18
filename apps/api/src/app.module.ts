@@ -15,6 +15,7 @@ import { FeatureFlagsModule } from './modules/feature-flags/feature-flags.module
 import { OwnerAuthModule } from './modules/owner-auth/owner-auth.module';
 import { OwnerCatalogModule } from './modules/owner-catalog/owner-catalog.module';
 import { OwnerOrdersModule } from './modules/owner-orders/owner-orders.module';
+import { StorefrontModule } from './modules/storefront/storefront.module';
 import { StoresModule } from './modules/stores/stores.module';
 
 const devToolsEnabled = isDevToolsEnabled();
@@ -26,6 +27,7 @@ const devToolsEnabled = isDevToolsEnabled();
     AdaptersModule,
     FeatureFlagsModule,
     AdSlotsModule,
+    StorefrontModule,
     OwnerAuthModule,
     StoresModule,
     OwnerCatalogModule,
