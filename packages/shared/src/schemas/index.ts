@@ -490,3 +490,32 @@ export const StorefrontCatalogQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(24),
 });
 export type StorefrontCatalogQuery = z.infer<typeof StorefrontCatalogQuerySchema>;
+
+// --- Customer Addresses, Cart & Order Schemas ---
+export type CartItemInput = z.infer<typeof CartItemInputSchema>;
+export type UpsertCartInput = z.infer<typeof UpsertCartSchema>;
+export type DeliveryAddressSnapshot = z.infer<typeof DeliveryAddressSnapshotSchema>;
+export type PlaceOrderInput = z.infer<typeof PlaceOrderSchema>;
+
+export const CreateCustomerAddressSchema = z.object({
+  label: z.string().trim().min(1).max(40).default('Home'),
+  addressLine: z.string().trim().min(4).max(240),
+  landmark: z.string().trim().min(2).max(140),
+  pincode: IndianPincodeSchema,
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
+  isDefault: z.boolean().default(false),
+});
+export type CreateCustomerAddressInput = z.infer<typeof CreateCustomerAddressSchema>;
+
+export const CustomerOrdersQuerySchema = z.object({
+  storeSlug: z.string().trim().min(1).max(100).optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type CustomerOrdersQuery = z.infer<typeof CustomerOrdersQuerySchema>;
+
+export const CancelOrderSchema = z.object({
+  reason: z.string().trim().min(2).max(200).optional(),
+});
+export type CancelOrderInput = z.infer<typeof CancelOrderSchema>;
