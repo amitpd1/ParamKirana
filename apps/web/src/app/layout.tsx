@@ -1,10 +1,22 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import en from '../messages/en.json';
+import { createTranslator } from '@/lib/i18n';
+
+const tr = createTranslator('en');
+
+function resolveMetadataBase(): URL {
+  const raw = process.env.APP_BASE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
+  try {
+    return new URL(raw);
+  } catch {
+    return new URL('http://localhost:3000');
+  }
+}
 
 export const metadata: Metadata = {
-  title: en['app.title'],
-  description: en['app.description'],
+  metadataBase: resolveMetadataBase(),
+  title: tr('app.title'),
+  description: tr('app.description'),
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

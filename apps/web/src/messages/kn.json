@@ -1,4 +1,61 @@
 {
   "app.title": "ಪರಂ ಕಿರಾಣಾ",
-  "app.description": "ಸ್ಥಳೀಯ ಕಿರಾಣಾ ಅಂಗಡಿಗಳಿಗೆ ಉಚಿತ ಡಿಜಿಟಲ್ ಅಂಗಡಿ."
+  "app.description": "ಸ್ಥಳೀಯ ಕಿರಾಣಾ ಅಂಗಡಿಗಳಿಗೆ ಉಚಿತ ಡಿಜಿಟಲ್ ಅಂಗಡಿ.",
+  "app.skipToContent": "ಮುಖ್ಯ ವಿಷಯಕ್ಕೆ ಹೋಗಿ",
+  "app.poweredBy": "ಪರಂ ಕಿರಾಣಾ ಮೂಲಕ",
+  "app.browseStores": "ಪಿನ್‌ಕೋಡ್ ಮೂಲಕ ಅಂಗಡಿ ಹುಡುಕಿ",
+  "app.language.en": "English",
+  "app.language.kn": "ಕನ್ನಡ",
+  "app.language.switchLabel": "ಭಾಷೆ ಬದಲಿಸಿ",
+
+  "payment.trustNotice": "ನೀವು ಅಂಗಡಿಗೆ ನೇರವಾಗಿ ಪಾವತಿಸುತ್ತೀರಿ (ನಗದು ಅಥವಾ UPI).",
+  "payment.noOnlineRequired": "ಈಗ ಆನ್‌ಲೈನ್ ಪಾವತಿ ಅಗತ್ಯವಿಲ್ಲ. ನಗದು ಅಥವಾ UPI ಮೂಲಕ ಅಂಗಡಿಗೆ ನೇರವಾಗಿ ಪಾವತಿಸಿ.",
+
+  "order.status.PLACED": "ಅಂಗಡಿ ಒಪ್ಪಿಗೆಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ",
+  "order.status.ACCEPTED": "ಅಂಗಡಿ ಒಪ್ಪಿಕೊಂಡಿದೆ",
+  "order.status.READY": "ಸಿದ್ಧವಾಗಿದೆ",
+  "order.status.OUT_FOR_DELIVERY": "ಡೆಲಿವರಿಗೆ ಹೊರಟಿದೆ",
+  "order.status.DELIVERED": "ತಲುಪಿಸಲಾಗಿದೆ",
+  "order.status.REJECTED": "ಅಂಗಡಿ ನಿರಾಕರಿಸಿದೆ",
+  "order.status.DECLINED_TIMEOUT": "ಅಂಗಡಿ ಸಮಯಕ್ಕೆ ಪ್ರತಿಕ್ರಿಯಿಸಲಿಲ್ಲ",
+  "order.status.CANCELLED": "ರದ್ದಾಗಿದೆ",
+
+  "storefront.meta.description": "{{city}} ನಲ್ಲಿರುವ {{storeName}} ನಿಂದ ಪಿಕಪ್ ಅಥವಾ ಡೆಲಿವರಿಗಾಗಿ ನೇರವಾಗಿ ಆರ್ಡರ್ ಮಾಡಿ.",
+  "storefront.meta.manifestDescription": "{{storeName}} — ಪಿಕಪ್ ಅಥವಾ ಡೆಲಿವರಿಗಾಗಿ ಆನ್‌ಲೈನ್ ಆರ್ಡರ್ ಮಾಡಿ.",
+  "storefront.status.open": "ಈಗ ತೆರೆದಿದೆ",
+  "storefront.status.closed": "ಈಗ ಮುಚ್ಚಿದೆ",
+  "storefront.badge.fssai": "FSSAI {{number}}",
+  "storefront.fulfillment.pickup": "ಅಂಗಡಿ ಪಿಕಪ್",
+  "storefront.fulfillment.delivery": "ಮನೆ ಡೆಲಿವರಿ",
+  "storefront.fulfillment.pickupFree": "ಉಚಿತ ಅಂಗಡಿ ಪಿಕಪ್",
+  "storefront.fulfillment.deliveryFee": "ಡೆಲಿವರಿ {{fee}}",
+  "storefront.fulfillment.freeDelivery": "ಉಚಿತ ಡೆಲಿವರಿ",
+  "storefront.fulfillment.freeDeliveryAbove": "{{amount}} ಮೇಲ್ಪಟ್ಟ ಆರ್ಡರ್‌ಗೆ ಉಚಿತ ಡೆಲಿವರಿ",
+  "storefront.fulfillment.minOrder": "ಕನಿಷ್ಠ ಆರ್ಡರ್ {{amount}}",
+  "storefront.contact.call": "ಅಂಗಡಿಗೆ ಕರೆ ಮಾಡಿ",
+  "storefront.contact.whatsapp": "ಅಂಗಡಿಗೆ ವಾಟ್ಸಾಪ್ ಮಾಡಿ",
+  "storefront.catalog.itemCount": "{{count}} ವಸ್ತುಗಳು",
+  "storefront.catalog.categoriesTitle": "ವಿಭಾಗದ ಪ್ರಕಾರ ಖರೀದಿಸಿ",
+  "storefront.catalog.comingSoon": "ಈ ಅಂಗಡಿಯ ಉತ್ಪನ್ನಗಳ ಪಟ್ಟಿ ಮತ್ತು ಕಾರ್ಟ್ ಶೀಘ್ರದಲ್ಲೇ ಲಭ್ಯವಾಗಲಿದೆ.",
+
+  "storefront.notFound.title": "ಅಂಗಡಿ ಕಂಡುಬಂದಿಲ್ಲ",
+  "storefront.notFound.heading": "ಈ ಅಂಗಡಿ ಕಂಡುಬಂದಿಲ್ಲ",
+  "storefront.notFound.description": "ಲಿಂಕ್ ತಪ್ಪಾಗಿರಬಹುದು ಅಥವಾ ಈ ಅಂಗಡಿ ಸದ್ಯಕ್ಕೆ ಪರಂ ಕಿರಾಣಾದಲ್ಲಿ ಲೈವ್ ಆಗಿಲ್ಲ.",
+  "storefront.notFound.backHome": "ಪರಂ ಕಿರಾಣಾ ಮುಖಪುಟಕ್ಕೆ ಹೋಗಿ",
+
+  "realtime.status.connecting": "ಲೈವ್ ಅಪ್‌ಡೇಟ್‌ಗಳಿಗೆ ಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...",
+  "realtime.status.connected": "ಲೈವ್ ಅಪ್‌ಡೇಟ್‌ಗಳು ಸಕ್ರಿಯವಾಗಿವೆ",
+  "realtime.status.reconnecting": "ಲೈವ್ ಅಪ್‌ಡೇಟ್‌ಗಳಿಗೆ ಮರುಸಂಪರ್ಕಿಸಲಾಗುತ್ತಿದೆ...",
+  "realtime.status.disconnected": "ಲೈವ್ ಅಪ್‌ಡೇಟ್‌ಗಳು ವಿರಾಮಗೊಂಡಿವೆ — ಸ್ವಯಂಚಾಲಿತವಾಗಿ ರಿಫ್ರೆಶ್ ಆಗುತ್ತಿದೆ",
+
+  "unit.grams": "{{value}} ಗ್ರಾಂ",
+  "unit.kilograms": "{{value}} ಕೆ.ಜಿ",
+  "unit.millilitres": "{{value}} ಮಿ.ಲೀ",
+  "unit.litres": "{{value}} ಲೀ",
+
+  "error.generic": "ಏನೋ ತಪ್ಪಾಗಿದೆ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "error.network": "ಸರ್ವರ್ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ.",
+  "error.retry": "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+  "error.restrictedItem": "ಈ ವಸ್ತುವಿಗೆ ಪರಂ ಕಿರಾಣಾದಲ್ಲಿ ಅನುಮತಿ ಇಲ್ಲ.",
+  "error.orderAlreadyHandled": "ಈ ಆರ್ಡರ್ ಅನ್ನು ಈಗಾಗಲೇ ನಿರ್ವಹಿಸಲಾಗಿದೆ."
 }
