@@ -79,16 +79,10 @@ export class InMemoryFeatureFlagCacheAdapter implements FeatureFlagCacheAdapter 
 
 @Injectable()
 export class ValkeyFeatureFlagCacheAdapter implements FeatureFlagCacheAdapter, OnModuleDestroy {
-  private readonly redis: ValkeyClientLike | null;
-  private readonly fallback: InMemoryFeatureFlagCacheAdapter | null;
+  private redis: ValkeyClientLike | null;
+  private fallback: InMemoryFeatureFlagCacheAdapter | null;
 
-  constructor(injectedClient?: ValkeyClientLike) {
-    if (injectedClient) {
-      this.redis = injectedClient;
-      this.fallback = null;
-      return;
-    }
-
+  constructor() {
     const useInMemory =
       process.env['SKIP_CACHE_CONNECT'] === 'true' || process.env['NODE_ENV'] === 'test';
 
@@ -111,6 +105,19 @@ export class ValkeyFeatureFlagCacheAdapter implements FeatureFlagCacheAdapter, O
 
     this.redis = client;
     this.fallback = null;
+  }
+
+  /**
+   * Factory helper for unit tests injecting a deterministic Valkey/Redis client stub
+   * without adding constructor parameters to the NestJS @Injectable() class.
+   */
+  static withClient(injectedClient: ValkeyClientLike): ValkeyFeatureFlagCacheAdapter {
+    const adapter = Object.create(
+      ValkeyFeatureFlagCacheAdapter.prototype,
+    ) as ValkeyFeatureFlagCacheAdapter;
+    adapter.redis = injectedClient;
+    adapter.fallback = null;
+    return adapter;
   }
 
   async get(key: string): Promise<string | null> {

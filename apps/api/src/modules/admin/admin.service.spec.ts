@@ -211,6 +211,40 @@ function createAdminHarness() {
       const tx = {
         store: {
           findUnique: vi.fn(async (args: { where: { id: string } }) => stores.get(args.where.id) ?? null),
+          findMany: vi.fn(
+            async (args?: {
+              where?: {
+                OR?: Array<{
+                  city?: { equals: string; mode?: string };
+                  id?: { in: string[] };
+                }>;
+                id?: { in: string[] };
+              };
+            }) => {
+              const all = Array.from(stores.values());
+              const where = args?.where;
+              if (!where) {
+                return all;
+              }
+              if (where.id?.in) {
+                return all.filter((s) => where.id!.in.includes(s.id));
+              }
+              if (where.OR) {
+                return all.filter((s) =>
+                  where.OR!.some((clause) => {
+                    if (clause.city) {
+                      return s.city.toLowerCase() === clause.city.equals.toLowerCase();
+                    }
+                    if (clause.id?.in) {
+                      return clause.id.in.includes(s.id);
+                    }
+                    return false;
+                  }),
+                );
+              }
+              return all;
+            },
+          ),
           update: vi.fn(async (args: { where: { id: string }; data: Partial<MockAdminStore> }) => {
             const existing = stores.get(args.where.id)!;
             Object.assign(existing, args.data, { updatedAt: new Date() });
@@ -308,10 +342,74 @@ function createAdminHarness() {
               return created;
             },
           ),
-          deleteMany: vi.fn(async () => ({ count: 0 })),
+          deleteMany: vi.fn(
+            async (args: {
+              where: {
+                flagId: string;
+                scopeType: 'CITY' | 'STORE';
+                scopeId: string | { equals: string; mode?: string };
+                NOT?: { scopeId: string };
+              };
+            }) => {
+              const flag = Array.from(flags.values()).find((f) => f.id === args.where.flagId);
+              if (!flag) {
+                return { count: 0 };
+              }
+              const beforeLen = flag.overrides.length;
+              flag.overrides = flag.overrides.filter((o) => {
+                if (o.scopeType !== args.where.scopeType) {
+                  return true;
+                }
+                const matchesScope =
+                  typeof args.where.scopeId === 'string'
+                    ? o.scopeId === args.where.scopeId
+                    : o.scopeId.toLowerCase() === args.where.scopeId.equals.toLowerCase();
+                if (!matchesScope) {
+                  return true;
+                }
+                if (args.where.NOT && o.scopeId === args.where.NOT.scopeId) {
+                  return true;
+                }
+                return false;
+              });
+              return { count: beforeLen - flag.overrides.length };
+            },
+          ),
         },
         order: {
-          findMany: vi.fn(async () => mockOrders),
+          findMany: vi.fn(
+            async (args?: {
+              where?: {
+                status?: string;
+                storeId?: string;
+                placedAt?: { lt: Date };
+              };
+              orderBy?: Array<Record<string, 'asc' | 'desc'>>;
+              take?: number;
+            }) => {
+              let result = [...mockOrders];
+              if (args?.where?.status) {
+                result = result.filter((o) => o.status === args.where!.status);
+              }
+              if (args?.where?.storeId) {
+                result = result.filter((o) => o.storeId === args.where!.storeId);
+              }
+              if (args?.where?.placedAt?.lt) {
+                const cutoffMs = args.where.placedAt.lt.getTime();
+                result = result.filter((o) => o.placedAt.getTime() < cutoffMs);
+              }
+              const placedOrder = args?.orderBy?.[0]?.['placedAt'] ?? 'desc';
+              result.sort((a, b) =>
+                placedOrder === 'asc'
+                  ? a.placedAt.getTime() - b.placedAt.getTime()
+                  : b.placedAt.getTime() - a.placedAt.getTime(),
+              );
+              if (args?.take !== undefined) {
+                result = result.slice(0, args.take);
+              }
+              return result;
+            },
+          ),
         },
         auditLog: {
           create: vi.fn(async (args: { data: Record<string, unknown> }) => {
@@ -356,6 +454,7 @@ function createAdminHarness() {
     foodStoreWithFssai,
     hardwareStore,
     masterProducts,
+    mockOrders,
     auditLogs,
     customItemId,
     nowMs,
@@ -568,6 +667,144 @@ describe('AdminService', () => {
         UpdateFeatureFlagSchema.parse({ defaultValue: { stepsSec: [0, 60] } }),
       ),
     ).rejects.toThrow(BadRequestException);
+
+    // Non-UUID STORE scopeId rejected upfront with 400 before mutating DB.
+    await expect(
+      service.updateFeatureFlag(
+        adminActor,
+        'ai_assistant_enabled',
+        UpdateFeatureFlagSchema.parse({
+          override: { scopeType: 'STORE', scopeId: 'not-a-uuid-slug', value: true },
+        }),
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.updateFeatureFlag(
+        adminActor,
+        'ai_assistant_enabled',
+        UpdateFeatureFlagSchema.parse({
+          removeOverride: { scopeType: 'STORE', scopeId: 'not-a-uuid-slug' },
+        }),
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('normalizes CITY overrides case-insensitively and broadcasts per-store effective flags on city/multi-store updates', async () => {
+    const {
+      adminActor,
+      foodStoreWithoutFssai,
+      foodStoreWithFssai,
+      hardwareStore,
+      featureFlags,
+      eventEmitter,
+      service,
+    } = createAdminHarness();
+
+    const emittedEvents: StoreFlagsUpdatedEvent[] = [];
+    eventEmitter.on(DOMAIN_EVENTS.STORE_FLAGS_UPDATED, (ev: StoreFlagsUpdatedEvent) =>
+      emittedEvents.push(ev),
+    );
+
+    // Explicit STORE override on foodStoreWithFssai = false.
+    await service.updateFeatureFlag(
+      adminActor,
+      'ai_assistant_enabled',
+      UpdateFeatureFlagSchema.parse({
+        override: { scopeType: 'STORE', scopeId: foodStoreWithFssai.id, value: false },
+      }),
+    );
+    emittedEvents.length = 0;
+
+    // Set CITY override with mixed case -> stored lowercase, broadcasts per-store effective flags
+    // preserving foodStoreWithFssai's STORE override (false) while enabling other Bengaluru stores (true).
+    const firstCityUpdate = await service.updateFeatureFlag(
+      adminActor,
+      'ai_assistant_enabled',
+      UpdateFeatureFlagSchema.parse({
+        override: { scopeType: 'CITY', scopeId: 'Bengaluru', value: true },
+      }),
+    );
+    expect(
+      firstCityUpdate.flag.overrides.filter((o) => o.scopeType === 'CITY').map((o) => o.scopeId),
+    ).toEqual(['bengaluru']);
+    expect(emittedEvents.length).toBe(3);
+
+    const byStore = new Map(emittedEvents.map((e) => [e.storeId, e.flags['ai_assistant_enabled']]));
+    expect(byStore.get(foodStoreWithFssai.id)).toBe(false);
+    expect(byStore.get(hardwareStore.id)).toBe(true);
+    expect(byStore.get(foodStoreWithoutFssai.id)).toBe(true);
+
+    // Updating with different casing ('BENGALURU') updates in place without creating duplicates.
+    const secondCityUpdate = await service.updateFeatureFlag(
+      adminActor,
+      'ai_assistant_enabled',
+      UpdateFeatureFlagSchema.parse({
+        override: { scopeType: 'CITY', scopeId: 'BENGALURU', value: false },
+      }),
+    );
+    expect(secondCityUpdate.flag.overrides.filter((o) => o.scopeType === 'CITY')).toHaveLength(1);
+
+    // Removing with different casing removes cleanly.
+    const removedCity = await service.updateFeatureFlag(
+      adminActor,
+      'ai_assistant_enabled',
+      UpdateFeatureFlagSchema.parse({
+        removeOverride: { scopeType: 'CITY', scopeId: 'Bengaluru' },
+      }),
+    );
+    expect(removedCity.flag.overrides.filter((o) => o.scopeType === 'CITY')).toHaveLength(0);
+
+    // Combined override (Store A) + removeOverride (Store B) invalidates and notifies BOTH stores.
+    emittedEvents.length = 0;
+    await service.updateFeatureFlag(
+      adminActor,
+      'ai_assistant_enabled',
+      UpdateFeatureFlagSchema.parse({
+        override: { scopeType: 'STORE', scopeId: hardwareStore.id, value: true },
+        removeOverride: { scopeType: 'STORE', scopeId: foodStoreWithFssai.id },
+      }),
+    );
+    expect(new Set(emittedEvents.map((e) => e.storeId))).toEqual(
+      new Set([hardwareStore.id, foodStoreWithFssai.id]),
+    );
+    expect(await featureFlags.getBooleanFlag('ai_assistant_enabled', hardwareStore.id, 'Bengaluru')).toBe(
+      true,
+    );
+  });
+
+  it('pushes onlyStuck filter into DB query so older stuck orders are not truncated by limit', async () => {
+    const { foodStoreWithFssai, mockOrders, nowMs, service } = createAdminHarness();
+
+    // Add 3 newer fresh orders so total is 5, with only 1 stuck order that is the oldest.
+    for (let i = 0; i < 3; i += 1) {
+      mockOrders.push({
+        id: randomUUID(),
+        orderNumber: `PK-20261218-00001${i}`,
+        storeId: foodStoreWithFssai.id,
+        status: 'PLACED' as const,
+        fulfillmentType: 'PICKUP' as const,
+        paymentMethod: 'CASH' as const,
+        paymentStatus: 'PENDING' as const,
+        totalPaise: 10_000,
+        placedAt: new Date(nowMs - (10 + i) * 1000),
+        acceptedAt: null,
+        completedAt: null,
+        store: { id: foodStoreWithFssai.id, slug: 'ravi-stores', name: 'Ravi Kirana Stores', city: 'Bengaluru' },
+        customer: { id: randomUUID(), name: `Fresh ${i}`, phone: '+919800000000' },
+        _count: { items: 1 },
+      });
+    }
+
+    // With limit=1 and onlyStuck=true, the older stuck order MUST still be returned!
+    const stuckOnly = await service.monitorOrders(
+      AdminOrdersMonitorQuerySchema.parse({ onlyStuck: 'true', limit: 1 }),
+      new Date(nowMs),
+    );
+    expect(stuckOnly.totalCount).toBe(1);
+    expect(stuckOnly.stuckPlacedCount).toBe(1);
+    expect(stuckOnly.orders[0]?.orderNumber).toBe('PK-20261218-000001');
+    expect(stuckOnly.orders[0]?.isStuckPlaced).toBe(true);
   });
 
   it('highlights stuck PLACED > 2 min orders with masked customer phones and filters audit logs', async () => {

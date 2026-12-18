@@ -8,6 +8,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   CancelOrderSchema,
+  DEFAULT_STORE_HOURS,
   type FulfillmentType,
   type OrderStatus,
   PlaceOrderSchema,
@@ -84,7 +85,12 @@ interface MockStoredOrder {
   }>;
 }
 
-function createCustomerOrdersHarness(options?: { isCustomerBlocked?: boolean }) {
+function createCustomerOrdersHarness(options?: {
+  isCustomerBlocked?: boolean;
+  isOpenNow?: boolean;
+  hoursJson?: unknown;
+  deliveryPincodes?: string[];
+}) {
   const storeId = randomUUID();
   const customerAId = randomUUID();
   const customerBId = randomUUID();
@@ -104,9 +110,11 @@ function createCustomerOrdersHarness(options?: { isCustomerBlocked?: boolean }) 
     upiId: 'ravistores@upi',
     upiPayeeName: 'Ravi Kirana',
     status: 'LIVE' as const,
+    isOpenNow: options?.isOpenNow ?? true,
+    hoursJson: options?.hoursJson ?? {},
     supportsPickup: true,
     supportsDelivery: true,
-    deliveryPincodes: ['560003', '560055'],
+    deliveryPincodes: options?.deliveryPincodes ?? ['560003', '560055'],
     minOrderPaise: 10_000,
     deliveryFeePaise: 2_000,
     freeDeliveryAbovePaise: 50_000,
@@ -489,6 +497,75 @@ describe('upi-intent.util & CustomerOrdersService', () => {
         }),
       ),
     ).rejects.toThrow(BadRequestException);
+
+    // Store with empty deliveryPincodes still restricts delivery to its own store.pincode (560003).
+    const ownPincodeOnly = createCustomerOrdersHarness({ deliveryPincodes: [] });
+    await expect(
+      ownPincodeOnly.service.placeOrder(
+        ownPincodeOnly.actorA,
+        'ravi-stores',
+        PlaceOrderSchema.parse({
+          fulfillmentType: 'DELIVERY',
+          paymentMethod: 'CASH',
+          items: [{ storeProductId: ownPincodeOnly.productAtta.id, quantity: 2 }],
+          deliveryAddress: {
+            label: 'Home',
+            addressLine: 'Other Pincode Street',
+            landmark: 'Near Mall',
+            pincode: '560099',
+          },
+        }),
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    const samePincodeOrder = await ownPincodeOnly.service.placeOrder(
+      ownPincodeOnly.actorA,
+      'ravi-stores',
+      PlaceOrderSchema.parse({
+        fulfillmentType: 'DELIVERY',
+        paymentMethod: 'CASH',
+        items: [{ storeProductId: ownPincodeOnly.productAtta.id, quantity: 2 }],
+        deliveryAddress: {
+          label: 'Home',
+          addressLine: '12th Main, Malleshwaram',
+          landmark: 'Near Temple',
+          pincode: '560003',
+        },
+      }),
+    );
+    expect(samePincodeOrder.order.status).toBe('PLACED');
+
+    // Manually closed store rejects orders with 409 Conflict.
+    const manuallyClosed = createCustomerOrdersHarness({ isOpenNow: false });
+    await expect(
+      manuallyClosed.service.placeOrder(
+        manuallyClosed.actorA,
+        'ravi-stores',
+        PlaceOrderSchema.parse({
+          fulfillmentType: 'PICKUP',
+          paymentMethod: 'CASH',
+          items: [{ storeProductId: manuallyClosed.productAtta.id, quantity: 1 }],
+        }),
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    // Store outside IST scheduled operating hours (23:00 IST = 17:30 UTC; DEFAULT_STORE_HOURS closes at 22:00 IST) rejects orders.
+    const afterHours = createCustomerOrdersHarness({
+      isOpenNow: true,
+      hoursJson: DEFAULT_STORE_HOURS,
+    });
+    await expect(
+      afterHours.service.placeOrder(
+        afterHours.actorA,
+        'ravi-stores',
+        PlaceOrderSchema.parse({
+          fulfillmentType: 'PICKUP',
+          paymentMethod: 'CASH',
+          items: [{ storeProductId: afterHours.productAtta.id, quantity: 1 }],
+        }),
+        new Date('2026-12-18T17:30:00Z'),
+      ),
+    ).rejects.toThrow(ConflictException);
   });
 
   it('enforces cross-customer isolation and atomic customer cancel (succeeds on PLACED, fails 409 on ACCEPTED)', async () => {
