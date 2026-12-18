@@ -50,9 +50,15 @@ export function t(locale: string | null | undefined, key: MessageKey, params?: M
   return formatMessage(template, params);
 }
 
-export function createTranslator(locale?: string | null) {
-  const resolvedLocale = normalizeLocale(locale);
-  return (key: MessageKey, params?: MessageParams): string => t(resolvedLocale, key, params);
+export type TranslatorFn = (key: MessageKey, params?: MessageParams) => string;
+
+const TRANSLATOR_CACHE: Readonly<Record<SupportedLocale, TranslatorFn>> = {
+  en: (key: MessageKey, params?: MessageParams) => t('en', key, params),
+  kn: (key: MessageKey, params?: MessageParams) => t('kn', key, params),
+};
+
+export function createTranslator(locale?: string | null): TranslatorFn {
+  return TRANSLATOR_CACHE[normalizeLocale(locale)];
 }
 
 export function extractPlaceholders(template: string): string[] {

@@ -156,3 +156,27 @@ export async function refreshStoredSession(
   });
   return inFlightRefreshPromise;
 }
+
+/**
+ * Runs an authenticated API call and retries once with a refreshed access token on 401.
+ */
+export async function runWithAuthRetry<T>(
+  session: StoredAuthSession,
+  fn: (accessToken: string) => Promise<T>,
+  onSessionUpdate?: (next: StoredAuthSession | null) => void,
+): Promise<T> {
+  try {
+    return await fn(session.accessToken);
+  } catch (error) {
+    if (isApiError(error) && error.status === 401) {
+      const refreshed = await refreshStoredSession();
+      if (!refreshed) {
+        onSessionUpdate?.(null);
+        throw error;
+      }
+      onSessionUpdate?.(refreshed);
+      return fn(refreshed.accessToken);
+    }
+    throw error;
+  }
+}

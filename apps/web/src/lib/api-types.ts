@@ -457,3 +457,40 @@ export interface RealtimeStoreFlagsUpdatedEvent {
   storeId?: string;
   flags: Record<string, unknown>;
 }
+
+export interface DeliveryHelperItemView {
+  id: string;
+  nameEn: string;
+  nameKn: string | null;
+  quantity: number;
+  weightGrams: number | null;
+  lineTotalPaise: number;
+}
+
+export interface DeliveryHelperOrderView {
+  orderId: string;
+  orderNumber: string;
+  status: OrderStatus;
+  storeName: string;
+  storePhoneMasked: string;
+  customerName: string | null;
+  customerPhoneMasked: string;
+  addressSnapshot: unknown;
+  customerNote: string | null;
+  items: DeliveryHelperItemView[];
+  subtotalPaise: number;
+  deliveryFeePaise: number;
+  totalPaise: number;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  amountToCollectPaise: number;
+  expiresAt: string;
+}
+
+export interface DeliveryHelperCompleteResponse {
+  orderId: string;
+  orderNumber: string;
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  completedAt: string;
+}
