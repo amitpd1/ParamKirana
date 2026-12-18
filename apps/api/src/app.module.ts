@@ -9,6 +9,7 @@ import { DevSimulatorController } from './dev-tools/dev-simulator.controller';
 import { RealtimeGateway } from './events/realtime.gateway';
 import { HealthController } from './health/health.controller';
 import { AdSlotsModule } from './modules/ad-slots/ad-slots.module';
+import { AdminModule } from './modules/admin/admin.module';
 import { AgentGatewayModule } from './modules/agent-gateway/agent-gateway.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
 import { CartModule } from './modules/cart/cart.module';
@@ -34,6 +35,7 @@ const devToolsEnabled = isDevToolsEnabled();
     CustomerAuthModule,
     CartModule,
     CustomerOrdersModule,
+    AdminModule,
     OwnerAuthModule,
     StoresModule,
     OwnerCatalogModule,

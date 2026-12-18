@@ -372,7 +372,14 @@ export const UpdateFeatureFlagSchema = z.object({
       value: z.unknown(),
     })
     .optional(),
+  removeOverride: z
+    .object({
+      scopeType: z.enum(['CITY', 'STORE']),
+      scopeId: z.string().min(1),
+    })
+    .optional(),
 });
+export type UpdateFeatureFlagInput = z.infer<typeof UpdateFeatureFlagSchema>;
 
 export const JoinOrderRoomSchema = z.object({
   orderId: z.string().uuid(),
@@ -519,3 +526,143 @@ export const CancelOrderSchema = z.object({
   reason: z.string().trim().min(2).max(200).optional(),
 });
 export type CancelOrderInput = z.infer<typeof CancelOrderSchema>;
+
+// --- Control Center Admin Schemas ---
+export const AUDIT_ACTOR_TYPES = [
+  'OWNER',
+  'ADMIN',
+  'OWNER_AGENT_ASSISTED',
+  'SYSTEM',
+] as const;
+export type AuditActorType = (typeof AUDIT_ACTOR_TYPES)[number];
+export const AuditActorTypeSchema = z.enum(AUDIT_ACTOR_TYPES);
+
+export const MASTER_PRODUCT_STATUSES = ['ACTIVE', 'MERGED', 'BLOCKED'] as const;
+export type MasterProductStatus = (typeof MASTER_PRODUCT_STATUSES)[number];
+export const MasterProductStatusSchema = z.enum(MASTER_PRODUCT_STATUSES);
+
+export const PRODUCT_REVIEW_STATUSES = [
+  'APPROVED',
+  'PENDING_REVIEW',
+  'REJECTED',
+] as const;
+export type ProductReviewStatus = (typeof PRODUCT_REVIEW_STATUSES)[number];
+export const ProductReviewStatusSchema = z.enum(PRODUCT_REVIEW_STATUSES);
+
+export const AdminStoresQuerySchema = z.object({
+  status: StoreStatusSchema.optional(),
+  city: z.string().trim().min(1).max(80).optional(),
+  pincode: IndianPincodeSchema.optional(),
+  q: z.string().trim().min(1).max(100).optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type AdminStoresQuery = z.infer<typeof AdminStoresQuerySchema>;
+
+export const AdminUpdateStoreStatusSchema = z.object({
+  status: StoreStatusSchema,
+  reason: z.string().trim().min(2).max(240).optional(),
+  vertical: StoreVerticalSchema.optional(),
+});
+export type AdminUpdateStoreStatusInput = z.infer<typeof AdminUpdateStoreStatusSchema>;
+
+export const AdminMasterCatalogQuerySchema = z.object({
+  q: z.string().trim().min(1).max(100).optional(),
+  categoryId: z.string().uuid().optional(),
+  status: MasterProductStatusSchema.optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type AdminMasterCatalogQuery = z.infer<typeof AdminMasterCatalogQuerySchema>;
+
+export const AdminMasterProductImportItemSchema = z.object({
+  categorySlug: z.string().trim().min(1).max(80),
+  vertical: StoreVerticalSchema.default('GROCERY'),
+  brand: z.string().trim().min(1).max(120),
+  nameEn: z.string().trim().min(2).max(160),
+  nameKn: z.string().trim().min(1).max(160),
+  synonyms: z.array(z.string().trim().min(1).max(80)).default([]),
+  unitType: UnitTypeSchema.default('PACKED'),
+  packSizeLabel: z.string().trim().min(1).max(60),
+  mrpPaise: z.number().int().positive().max(100_000_000),
+  netQuantityLabel: z.string().trim().min(1).max(60),
+  countryOfOrigin: z.string().trim().min(2).max(80),
+  barcodes: z.array(z.string().trim().min(4).max(40)).default([]),
+  imageUrl: z.string().trim().max(500).optional(),
+  manufacturer: z.string().trim().max(160).optional(),
+  packer: z.string().trim().max(160).optional(),
+  hsnCode: z.string().trim().max(20).optional(),
+  gstRateBps: z.number().int().min(0).max(2800).optional(),
+  fssaiCategory: z.string().trim().max(80).optional(),
+  variantLabel: z.string().trim().max(80).optional(),
+});
+export type AdminMasterProductImportItem = z.infer<typeof AdminMasterProductImportItemSchema>;
+
+export const AdminImportMasterCatalogSchema = z
+  .object({
+    csv: z.string().min(1).max(2_000_000).optional(),
+    items: z.array(z.record(z.unknown())).min(1).max(1000).optional(),
+  })
+  .refine((data) => Boolean(data.csv) !== Boolean(data.items), {
+    message: 'Provide either csv text or items array (not both)',
+  });
+export type AdminImportMasterCatalogInput = z.infer<typeof AdminImportMasterCatalogSchema>;
+
+export const AdminUpdateMasterProductSchema = z.object({
+  categoryId: z.string().uuid().optional(),
+  brand: z.string().trim().min(1).max(120).optional(),
+  nameEn: z.string().trim().min(2).max(160).optional(),
+  nameKn: z.string().trim().min(1).max(160).optional(),
+  synonyms: z.array(z.string().trim().min(1).max(80)).optional(),
+  unitType: UnitTypeSchema.optional(),
+  packSizeLabel: z.string().trim().min(1).max(60).optional(),
+  mrpPaise: z.number().int().positive().max(100_000_000).optional(),
+  netQuantityLabel: z.string().trim().min(1).max(60).optional(),
+  countryOfOrigin: z.string().trim().min(2).max(80).optional(),
+  manufacturer: z.string().trim().max(160).nullable().optional(),
+  packer: z.string().trim().max(160).nullable().optional(),
+  imageUrl: z.string().trim().max(500).nullable().optional(),
+  status: MasterProductStatusSchema.optional(),
+});
+export type AdminUpdateMasterProductInput = z.infer<typeof AdminUpdateMasterProductSchema>;
+
+export const AdminCustomItemsQuerySchema = z.object({
+  reviewStatus: ProductReviewStatusSchema.default('PENDING_REVIEW'),
+  storeId: z.string().uuid().optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type AdminCustomItemsQuery = z.infer<typeof AdminCustomItemsQuerySchema>;
+
+export const AdminReviewCustomItemSchema = z.object({
+  decision: z.enum(['APPROVE_STORE_ONLY', 'PROMOTE_TO_MASTER', 'REJECT']),
+  reason: z.string().trim().min(2).max(240).optional(),
+  brand: z.string().trim().min(1).max(120).optional(),
+  nameEn: z.string().trim().min(2).max(160).optional(),
+  nameKn: z.string().trim().min(1).max(160).optional(),
+  synonyms: z.array(z.string().trim().min(1).max(80)).optional(),
+  packSizeLabel: z.string().trim().min(1).max(60).optional(),
+  netQuantityLabel: z.string().trim().min(1).max(60).optional(),
+  countryOfOrigin: z.string().trim().min(2).max(80).optional(),
+});
+export type AdminReviewCustomItemInput = z.infer<typeof AdminReviewCustomItemSchema>;
+
+export const AdminOrdersMonitorQuerySchema = z.object({
+  status: OrderStatusSchema.optional(),
+  storeId: z.string().uuid().optional(),
+  onlyStuck: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type AdminOrdersMonitorQuery = z.infer<typeof AdminOrdersMonitorQuerySchema>;
+
+export const AdminAuditLogsQuerySchema = z.object({
+  storeId: z.string().uuid().optional(),
+  actorType: AuditActorTypeSchema.optional(),
+  action: z.string().trim().min(1).max(80).optional(),
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export type AdminAuditLogsQuery = z.infer<typeof AdminAuditLogsQuerySchema>;
