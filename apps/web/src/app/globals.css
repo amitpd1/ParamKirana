@@ -1,3 +1,14 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --pk-primary: #047857;
+  --pk-primary-foreground: #FFFFFF;
+  --pk-surface: #ECFDF5;
+  --pk-accent: #065F46;
+  --pk-border: #A7F3D0;
+  --pk-text: #0F172A;
+  --pk-text-muted: #475569;
+  --pk-primary-rgb: 4 120 87;
+}

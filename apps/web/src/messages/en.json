@@ -1,4 +1,61 @@
 {
   "app.title": "ParamKirana",
-  "app.description": "Free digital shops for neighbourhood stores."
+  "app.description": "Free digital shops for neighbourhood stores.",
+  "app.skipToContent": "Skip to main content",
+  "app.poweredBy": "Powered by ParamKirana",
+  "app.browseStores": "Find stores by pincode",
+  "app.language.en": "English",
+  "app.language.kn": "ಕನ್ನಡ",
+  "app.language.switchLabel": "Change language",
+
+  "payment.trustNotice": "You pay the store directly (Cash or UPI).",
+  "payment.noOnlineRequired": "No online payment required now. Pay the store directly via Cash or UPI.",
+
+  "order.status.PLACED": "Waiting for store",
+  "order.status.ACCEPTED": "Accepted by store",
+  "order.status.READY": "Ready",
+  "order.status.OUT_FOR_DELIVERY": "Out for delivery",
+  "order.status.DELIVERED": "Delivered",
+  "order.status.REJECTED": "Declined by store",
+  "order.status.DECLINED_TIMEOUT": "Store did not respond in time",
+  "order.status.CANCELLED": "Cancelled",
+
+  "storefront.meta.description": "Order directly from {{storeName}} in {{city}} for pickup or delivery.",
+  "storefront.meta.manifestDescription": "{{storeName}} — Order online for pickup or delivery.",
+  "storefront.status.open": "Open now",
+  "storefront.status.closed": "Closed right now",
+  "storefront.badge.fssai": "FSSAI {{number}}",
+  "storefront.fulfillment.pickup": "Store pickup",
+  "storefront.fulfillment.delivery": "Home delivery",
+  "storefront.fulfillment.pickupFree": "Free store pickup",
+  "storefront.fulfillment.deliveryFee": "Delivery {{fee}}",
+  "storefront.fulfillment.freeDelivery": "Free delivery",
+  "storefront.fulfillment.freeDeliveryAbove": "Free delivery above {{amount}}",
+  "storefront.fulfillment.minOrder": "Min. order {{amount}}",
+  "storefront.contact.call": "Call store",
+  "storefront.contact.whatsapp": "WhatsApp store",
+  "storefront.catalog.itemCount": "{{count}} items",
+  "storefront.catalog.categoriesTitle": "Shop by category",
+  "storefront.catalog.comingSoon": "Catalog browsing and quick cart are loading in this store.",
+
+  "storefront.notFound.title": "Store not found",
+  "storefront.notFound.heading": "We couldn't find this store",
+  "storefront.notFound.description": "The link may be mistyped or this store is not live on ParamKirana right now.",
+  "storefront.notFound.backHome": "Go to ParamKirana home",
+
+  "realtime.status.connecting": "Connecting to live updates...",
+  "realtime.status.connected": "Live updates active",
+  "realtime.status.reconnecting": "Reconnecting to live updates...",
+  "realtime.status.disconnected": "Live updates paused — refreshing automatically",
+
+  "unit.grams": "{{value}} g",
+  "unit.kilograms": "{{value}} kg",
+  "unit.millilitres": "{{value}} ml",
+  "unit.litres": "{{value}} L",
+
+  "error.generic": "Something went wrong. Please try again.",
+  "error.network": "Unable to reach the server. Check your internet connection.",
+  "error.retry": "Try again",
+  "error.restrictedItem": "This item is not allowed on ParamKirana.",
+  "error.orderAlreadyHandled": "This order was already handled."
 }
