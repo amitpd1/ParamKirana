@@ -641,6 +641,38 @@ class StoreProductDto {
   bool get isPendingReview => reviewStatus == 'PENDING_REVIEW';
   bool get priceExceedsMrp => mrpPaise > 0 && pricePaise > mrpPaise;
 
+  StoreProductDto copyWith({
+    int? pricePaise,
+    int? mrpPaise,
+    List<int>? weightStepsGrams,
+    bool? inStock,
+    DateTime? updatedAt,
+    bool? hasPendingMutation,
+  }) {
+    return StoreProductDto(
+      id: id,
+      storeId: storeId,
+      masterProductId: masterProductId,
+      categoryId: categoryId,
+      nameEn: nameEn,
+      nameKn: nameKn,
+      brand: brand,
+      packSizeLabel: packSizeLabel,
+      imageUrl: imageUrl,
+      categoryNameEn: categoryNameEn,
+      categoryNameKn: categoryNameKn,
+      pricePaise: pricePaise ?? this.pricePaise,
+      mrpPaise: mrpPaise ?? this.mrpPaise,
+      unitType: unitType,
+      weightStepsGrams: weightStepsGrams ?? this.weightStepsGrams,
+      inStock: inStock ?? this.inStock,
+      isFeatured: isFeatured,
+      reviewStatus: reviewStatus,
+      updatedAt: updatedAt ?? this.updatedAt,
+      hasPendingMutation: hasPendingMutation ?? this.hasPendingMutation,
+    );
+  }
+
   factory StoreProductDto.fromJson(Map<String, dynamic> json) {
     final master = json['masterProduct'] as Map<String, dynamic>?;
     final category = json['category'] as Map<String, dynamic>?;
@@ -1173,6 +1205,60 @@ class OwnerOrdersPage {
           .map(OwnerOrderDto.fromJson)
           .toList(),
       nextCursor: json['nextCursor'] as String?,
+    );
+  }
+}
+
+class AgentGatewayConfigDto {
+  const AgentGatewayConfigDto({
+    required this.enabled,
+    this.readOnlyTools = const [],
+    this.mutatingTools = const [],
+  });
+
+  final bool enabled;
+  final List<String> readOnlyTools;
+  final List<String> mutatingTools;
+
+  factory AgentGatewayConfigDto.fromJson(Map<String, dynamic> json) {
+    final rawRead = json['readOnlyTools'] as List<dynamic>? ?? const [];
+    final rawMutating = json['mutatingTools'] as List<dynamic>? ?? const [];
+    return AgentGatewayConfigDto(
+      enabled: json['enabled'] == true,
+      readOnlyTools: rawRead.map((e) => e.toString()).toList(),
+      mutatingTools: rawMutating.map((e) => e.toString()).toList(),
+    );
+  }
+}
+
+class AgentExecuteResponseDto {
+  const AgentExecuteResponseDto({
+    required this.executed,
+    required this.replayed,
+    required this.agentActionId,
+    required this.toolName,
+    required this.auditLogId,
+    required this.result,
+  });
+
+  final bool executed;
+  final bool replayed;
+  final String agentActionId;
+  final String toolName;
+  final String auditLogId;
+  final Map<String, dynamic> result;
+
+  factory AgentExecuteResponseDto.fromJson(Map<String, dynamic> json) {
+    final rawResult = json['result'];
+    return AgentExecuteResponseDto(
+      executed: json['executed'] == true,
+      replayed: json['replayed'] == true,
+      agentActionId: json['agentActionId'] as String? ?? '',
+      toolName: json['toolName'] as String? ?? '',
+      auditLogId: json['auditLogId'] as String? ?? '',
+      result: rawResult is Map<String, dynamic>
+          ? rawResult
+          : const <String, dynamic>{},
     );
   }
 }

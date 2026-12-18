@@ -10,6 +10,7 @@ import 'core/alerts/oem_battery_guide_screen.dart';
 import 'core/alerts/order_alarm_models.dart';
 import 'core/feature_flags.dart';
 import 'core/providers/app_providers.dart';
+import 'features/ai_assistant/ai_assistant_sheet.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/items/items_tab_view.dart';
@@ -350,7 +351,7 @@ class _OwnerHomeShellState extends ConsumerState<OwnerHomeShell>
       floatingActionButton: widget.flags.aiAssistantEnabled
           ? FloatingActionButton.extended(
               key: const Key('ai_assistant_fab'),
-              onPressed: () {},
+              onPressed: () => unawaited(showAiAssistantSheet(context, ref)),
               icon: const Icon(Icons.mic),
               label: Text(l10n.aiAssistantTitle),
             )

@@ -568,5 +568,167 @@
   "dpdpDeleteDialogTitle": "Delete your store & account?",
   "dpdpDeleteDialogBody": "Your shop page will be taken offline and your personal data scheduled for deletion under DPDP rules. Completed order records required for tax/legal compliance are retained securely as required by law.",
   "dpdpDeleteConfirmButton": "Submit Deletion Request",
-  "dpdpDeleteSubmittedToast": "Deletion request logged. Our team will confirm on your registered phone within 24 hours."
+  "dpdpDeleteSubmittedToast": "Deletion request logged. Our team will confirm on your registered phone within 24 hours.",
+  "moreAiAssistantSubtitle": "Update prices & stock by voice or chat (on-device)",
+  "aiAssistantPrivacyNotice": "Runs on your phone. Voice audio is never uploaded. Changes apply only after you confirm.",
+  "aiTierBadgeRuleOnly": "Offline Rules",
+  "aiTierBadgeSlm1b": "On-Device AI (1B)",
+  "aiTierBadgeSlm3b": "On-Device AI (3B)",
+  "aiInputHint": "Say or type, e.g. \"Tata salt 28\"",
+  "aiSendTooltip": "Send command",
+  "aiMicStartTooltip": "Speak command (offline)",
+  "aiMicStopTooltip": "Stop listening",
+  "aiListeningStatus": "Listening on your phone...",
+  "aiExamplesHeading": "Try saying or typing:",
+  "aiExamplePrice": "Tata salt 28",
+  "aiExampleStock": "Nandini milk out of stock",
+  "aiExampleOutOfStockList": "Show out of stock items",
+  "aiExampleDailySummary": "Today's sales",
+  "aiProposalHeading": "Review Change Before Saving",
+  "aiProposalBeforeLabel": "Before",
+  "aiProposalAfterLabel": "After",
+  "aiProposalMrpNote": "MRP {mrp}",
+  "@aiProposalMrpNote": {
+    "placeholders": {
+      "mrp": {
+        "type": "String"
+      }
+    }
+  },
+  "aiProposalActionPrice": "Update Selling Price",
+  "aiProposalActionStock": "Update Stock Status",
+  "aiProposalActionLoosePrice": "Update Loose Item Price",
+  "aiProposalActionBulkPrice": "Bulk Adjust Category Prices ({count} items)",
+  "@aiProposalActionBulkPrice": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiProposalActionAddMaster": "Add Item from Master Catalog",
+  "aiProposalActionStoreOpen": "Change Shop Online Status",
+  "aiProposalActionStoreHours": "Update Shop Hours",
+  "aiProposalAboveMrpError": "Blocked: New price is above MRP ({mrp}). Selling price cannot exceed MRP.",
+  "@aiProposalAboveMrpError": {
+    "placeholders": {
+      "mrp": {
+        "type": "String"
+      }
+    }
+  },
+  "aiProposalHighRiskWarning": "Large price change ({percent}%). Check carefully before confirming.",
+  "@aiProposalHighRiskWarning": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "aiProposalHighRiskCheckbox": "I checked this large price change and want to save it",
+  "aiProposalConfirmButton": "Confirm & Save",
+  "aiProposalSavingButton": "Saving...",
+  "aiProposalCancelButton": "Cancel",
+  "aiActionSavedToast": "Saved change for {item}.",
+  "@aiActionSavedToast": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
+  "aiUndoButton": "Undo",
+  "aiActionUndoneToast": "Change undone for {item}.",
+  "@aiActionUndoneToast": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
+  "aiBlockedTitle": "Action Not Allowed for Assistant",
+  "aiBlockedBody": "For your shop's safety, the assistant cannot change UPI/payout details, owner login, live orders, customer data, or delete your store. Please use the main app screens.",
+  "aiReadOutOfStockTitle": "Out of Stock Items ({count})",
+  "@aiReadOutOfStockTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiReadOutOfStockEmpty": "All items in your shop are currently in stock!",
+  "aiReadMatchesTitle": "Matching Items ({count})",
+  "@aiReadMatchesTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiReadMatchesEmpty": "No matching items found.",
+  "aiReadStoreHoursTitle": "Shop Hours",
+  "aiReadDailySummaryTitle": "Today's Summary ({date})",
+  "@aiReadDailySummaryTitle": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "aiReadDailySummaryBody": "{orders} orders ({delivered} delivered) · Sales {sales}",
+  "@aiReadDailySummaryBody": {
+    "placeholders": {
+      "orders": {
+        "type": "int"
+      },
+      "delivered": {
+        "type": "int"
+      },
+      "sales": {
+        "type": "String"
+      }
+    }
+  },
+  "aiErrorFeatureDisabled": "The AI assistant is currently turned off for your store.",
+  "aiErrorNoProductMatch": "Could not find that item in your shop catalog. Try the exact item name.",
+  "aiErrorAmbiguousMatch": "Multiple items match that name. Mention the pack size (for example, 1 kg or 500 g).",
+  "aiErrorInvalidPrice": "Please enter a valid positive price in rupees.",
+  "aiErrorRelativeDelta": "Please state the exact new price (for example, \"Tata salt 28\").",
+  "aiErrorBlastRadius": "Too many items selected at once (maximum 20 items per action).",
+  "aiErrorSpeechUnavailable": "Offline voice input is not available on this phone yet. Type your command below.",
+  "aiErrorRateLimited": "Too many assistant changes in a short time. Please wait a minute and try again.",
+  "aiErrorUnrecognized": "I did not understand that command. Try \"Tata salt 28\" or \"Nandini milk out of stock\".",
+  "aiProposalBulkAboveMrpError": "Blocked: At least one item in this category would exceed its MRP.",
+  "aiProposalItemsCount": "{count} items",
+  "@aiProposalItemsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiProposalWeightsLabel": "Weight choices",
+  "aiProposalHoursClosed": "Closed",
+  "aiProposalHoursVaries": "Varies by day",
+  "aiProposalDayAll": "All days",
+  "aiProposalDaySun": "Sunday",
+  "aiProposalDayMon": "Monday",
+  "aiProposalDayTue": "Tuesday",
+  "aiProposalDayWed": "Wednesday",
+  "aiProposalDayThu": "Thursday",
+  "aiProposalDayFri": "Friday",
+  "aiProposalDaySat": "Saturday",
+  "aiProposalShopFallback": "Your Shop",
+  "aiProposalCategoryFallback": "Category",
+  "aiErrorPriceExceedsMrp": "Selling price cannot be higher than MRP.",
+  "aiErrorHighRiskRequired": "Please tick the high-risk confirmation box before saving.",
+  "aiErrorRestrictedItem": "This item is restricted (tobacco, alcohol, or medicine) and cannot be added.",
+  "aiErrorNotLooseItem": "This action only applies to loose weight or volume items.",
+  "aiErrorReadQueryFailed": "Could not fetch shop information right now. Check your internet connection.",
+  "aiErrorNetwork": "Internet connection needed to save this change. Please try again.",
+  "aiErrorActionReused": "This change was already submitted. Please start a fresh command.",
+  "aiErrorOwnerRequired": "Only the shop owner can make changes with the assistant.",
+  "aiErrorInvalidArgs": "Those details look invalid. Please rephrase and try again.",
+  "aiErrorUndoExpired": "The 10-second Undo window has expired. Edit the item directly if needed.",
+  "aiErrorUndoFailed": "Could not undo that change right now. Please check the item in your catalog."
 }
