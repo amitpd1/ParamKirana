@@ -237,7 +237,7 @@ describe('ValkeyFeatureFlagCacheAdapter', () => {
       on: vi.fn(),
     };
 
-    const adapter = new ValkeyFeatureFlagCacheAdapter(mockRedis);
+    const adapter = ValkeyFeatureFlagCacheAdapter.withClient(mockRedis);
 
     expect(await adapter.getVersion()).toBe('3');
     expect(await adapter.get('ff:effective:v3:global:none')).toBe('{"ads_enabled":true}');
@@ -281,7 +281,7 @@ describe('ValkeyFeatureFlagCacheAdapter', () => {
       on: vi.fn(),
     };
 
-    const adapter = new ValkeyFeatureFlagCacheAdapter(failingRedis);
+    const adapter = ValkeyFeatureFlagCacheAdapter.withClient(failingRedis);
 
     expect(await adapter.getVersion()).toBe('0');
     expect(await adapter.get('any-key')).toBeNull();

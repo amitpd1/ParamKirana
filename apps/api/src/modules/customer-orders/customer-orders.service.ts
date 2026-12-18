@@ -33,6 +33,7 @@ import {
   isLooseUnitType,
   resolveCartLineUnitPricePaise,
 } from '../cart/cart-pricing.util';
+import { computeStoreOpenNow } from '../storefront/storefront-hours.util';
 import {
   buildUpiIntentUri,
   generateOrderNumber,
@@ -223,6 +224,7 @@ export class CustomerOrdersService {
     actor: AccessTokenPayload,
     rawSlug: string,
     input: PlaceOrderInput,
+    nowUtc: Date = new Date(),
   ): Promise<{ order: CustomerOrderDetailView }> {
     const slug = rawSlug.trim().toLowerCase();
     if (slug.length === 0 || slug.length > MAX_SLUG_LENGTH) {
@@ -242,6 +244,8 @@ export class CustomerOrdersService {
           where: { slug },
           select: {
             ...CUSTOMER_ORDER_STORE_SELECT,
+            isOpenNow: true,
+            hoursJson: true,
             deliveryPincodes: true,
           },
         }),
@@ -260,6 +264,13 @@ export class CustomerOrdersService {
       throw new NotFoundException({
         code: 'STORE_NOT_FOUND',
         message: 'Store not found.',
+      });
+    }
+
+    if (!computeStoreOpenNow(store.isOpenNow, store.hoursJson, nowUtc)) {
+      throw new ConflictException({
+        code: 'STORE_CLOSED',
+        message: 'This store is currently closed and not accepting orders.',
       });
     }
 
@@ -283,11 +294,8 @@ export class CustomerOrdersService {
           message: 'Delivery address is required for delivery orders.',
         });
       }
-      if (
-        store.deliveryPincodes.length > 0 &&
-        !store.deliveryPincodes.includes(input.deliveryAddress.pincode) &&
-        store.pincode !== input.deliveryAddress.pincode
-      ) {
+      const serviceablePincodes = new Set<string>([store.pincode, ...store.deliveryPincodes]);
+      if (!serviceablePincodes.has(input.deliveryAddress.pincode)) {
         throw new BadRequestException({
           code: 'PINCODE_NOT_SERVICEABLE',
           message: 'This store does not deliver to the selected pincode.',

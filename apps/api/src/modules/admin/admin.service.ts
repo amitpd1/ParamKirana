@@ -138,6 +138,11 @@ function toJsonValue(value: unknown): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue;
 }
 
+function normalizeFlagScopeId(scopeType: 'CITY' | 'STORE', rawScopeId: string): string {
+  const trimmed = rawScopeId.trim();
+  return scopeType === 'CITY' ? trimmed.toLowerCase() : trimmed;
+}
+
 @Injectable()
 export class AdminService {
   constructor(
@@ -950,6 +955,20 @@ export class AdminService {
       }
     }
 
+    if (input.override?.scopeType === 'STORE') {
+      this.assertUuid(input.override.scopeId.trim(), 'INVALID_STORE_ID');
+    }
+    if (input.removeOverride?.scopeType === 'STORE') {
+      this.assertUuid(input.removeOverride.scopeId.trim(), 'INVALID_STORE_ID');
+    }
+
+    const normalizedOverrideScopeId = input.override
+      ? normalizeFlagScopeId(input.override.scopeType, input.override.scopeId)
+      : null;
+    const normalizedRemoveScopeId = input.removeOverride
+      ? normalizeFlagScopeId(input.removeOverride.scopeType, input.removeOverride.scopeId)
+      : null;
+
     const updated = await this.prisma.withSystem(async (tx) => {
       const existing = await tx.featureFlag.findUnique({
         where: { key },
@@ -975,14 +994,25 @@ export class AdminService {
         });
       }
 
-      if (input.override) {
-        const scopeId = input.override.scopeId.trim();
+      if (input.override && normalizedOverrideScopeId) {
+        if (input.override.scopeType === 'CITY') {
+          // Remove any legacy mixed-case duplicates for the same city before upserting canonical lowercase key.
+          await tx.featureFlagOverride.deleteMany({
+            where: {
+              flagId: existing.id,
+              scopeType: 'CITY',
+              scopeId: { equals: normalizedOverrideScopeId, mode: 'insensitive' },
+              NOT: { scopeId: normalizedOverrideScopeId },
+            },
+          });
+        }
+
         await tx.featureFlagOverride.upsert({
           where: {
             flagId_scopeType_scopeId: {
               flagId: existing.id,
               scopeType: input.override.scopeType,
-              scopeId,
+              scopeId: normalizedOverrideScopeId,
             },
           },
           update: {
@@ -991,18 +1021,21 @@ export class AdminService {
           create: {
             flagId: existing.id,
             scopeType: input.override.scopeType,
-            scopeId,
+            scopeId: normalizedOverrideScopeId,
             value: toJsonValue(input.override.value),
           },
         });
       }
 
-      if (input.removeOverride) {
+      if (input.removeOverride && normalizedRemoveScopeId) {
         await tx.featureFlagOverride.deleteMany({
           where: {
             flagId: existing.id,
             scopeType: input.removeOverride.scopeType,
-            scopeId: input.removeOverride.scopeId.trim(),
+            scopeId:
+              input.removeOverride.scopeType === 'CITY'
+                ? { equals: normalizedRemoveScopeId, mode: 'insensitive' }
+                : normalizedRemoveScopeId,
           },
         });
       }
@@ -1012,16 +1045,16 @@ export class AdminService {
         include: { overrides: { orderBy: [{ scopeType: 'asc' }, { scopeId: 'asc' }] } },
       });
 
-      const targetStoreId =
-        input.override?.scopeType === 'STORE'
-          ? input.override.scopeId.trim()
-          : input.removeOverride?.scopeType === 'STORE'
-            ? input.removeOverride.scopeId.trim()
+      const auditStoreId =
+        input.override?.scopeType === 'STORE' && normalizedOverrideScopeId
+          ? normalizedOverrideScopeId
+          : input.removeOverride?.scopeType === 'STORE' && normalizedRemoveScopeId
+            ? normalizedRemoveScopeId
             : null;
 
       await tx.auditLog.create({
         data: {
-          storeId: targetStoreId && UUID_REGEX.test(targetStoreId) ? targetStoreId : null,
+          storeId: auditStoreId,
           actorUserId: actor.sub,
           actorType: 'ADMIN',
           action: 'ADMIN_UPDATE_FEATURE_FLAG',
@@ -1050,22 +1083,39 @@ export class AdminService {
         },
       });
 
-      return { refreshed: refreshed!, targetStoreId };
+      return { refreshed: refreshed! };
     });
 
-    // Invalidate Valkey feature-flag cache immediately after commit.
-    const isStoreOnlyMutation =
-      input.defaultValue === undefined &&
-      input.killSwitch === undefined &&
-      updated.targetStoreId !== null;
+    // Invalidate Valkey feature-flag cache immediately after commit and broadcast effective flags.
+    const hasGlobalChange = input.defaultValue !== undefined || input.killSwitch !== undefined;
+    const touchedStoreIds = new Set<string>();
+    const touchedCities = new Set<string>();
 
-    let broadcastStoreId: string | undefined;
-    let broadcastFlags: Record<string, unknown>;
+    if (input.override && normalizedOverrideScopeId) {
+      if (input.override.scopeType === 'STORE') {
+        touchedStoreIds.add(normalizedOverrideScopeId);
+      } else {
+        touchedCities.add(normalizedOverrideScopeId);
+      }
+    }
+    if (input.removeOverride && normalizedRemoveScopeId) {
+      if (input.removeOverride.scopeType === 'STORE') {
+        touchedStoreIds.add(normalizedRemoveScopeId);
+      } else {
+        touchedCities.add(normalizedRemoveScopeId);
+      }
+    }
 
-    if (isStoreOnlyMutation && updated.targetStoreId) {
+    const isSingleStoreOnlyMutation =
+      !hasGlobalChange && touchedCities.size === 0 && touchedStoreIds.size === 1;
+
+    let loggedStoreId: string | undefined;
+
+    if (isSingleStoreOnlyMutation) {
+      const [singleStoreId] = Array.from(touchedStoreIds);
       const targetStore = await this.prisma.withSystem((tx) =>
         tx.store.findUnique({
-          where: { id: updated.targetStoreId! },
+          where: { id: singleStoreId! },
           select: { id: true, city: true },
         }),
       );
@@ -1074,32 +1124,77 @@ export class AdminService {
           storeId: targetStore.id,
           city: targetStore.city,
         });
-        broadcastStoreId = targetStore.id;
-        broadcastFlags = await this.featureFlags.getEffectiveFlags(
+        loggedStoreId = targetStore.id;
+        const storeFlags = await this.featureFlags.getEffectiveFlags(
           targetStore.id,
           targetStore.city,
         );
+        const event: StoreFlagsUpdatedEvent = {
+          storeId: targetStore.id,
+          flags: storeFlags,
+        };
+        this.eventEmitter.emit(DOMAIN_EVENTS.STORE_FLAGS_UPDATED, event);
       } else {
         await this.featureFlags.invalidateCache();
-        broadcastFlags = await this.featureFlags.getEffectiveFlags();
+        const globalFlags = await this.featureFlags.getEffectiveFlags();
+        this.eventEmitter.emit(DOMAIN_EVENTS.STORE_FLAGS_UPDATED, {
+          flags: globalFlags,
+        } satisfies StoreFlagsUpdatedEvent);
+      }
+    } else if (!hasGlobalChange && (touchedCities.size > 0 || touchedStoreIds.size > 1)) {
+      await this.featureFlags.invalidateCache();
+
+      const cityFilters: Prisma.StoreWhereInput[] = Array.from(touchedCities).map((city) => ({
+        city: { equals: city, mode: 'insensitive' },
+      }));
+      const storeFilter: Prisma.StoreWhereInput[] =
+        touchedStoreIds.size > 0 ? [{ id: { in: Array.from(touchedStoreIds) } }] : [];
+
+      const affectedStores = await this.prisma.withSystem((tx) =>
+        tx.store.findMany({
+          where: { OR: [...cityFilters, ...storeFilter] },
+          select: { id: true, city: true },
+        }),
+      );
+
+      for (const store of affectedStores) {
+        const effectiveFlags = await this.featureFlags.getEffectiveFlags(store.id, store.city);
+        const event: StoreFlagsUpdatedEvent = {
+          storeId: store.id,
+          flags: effectiveFlags,
+        };
+        this.eventEmitter.emit(DOMAIN_EVENTS.STORE_FLAGS_UPDATED, event);
       }
     } else {
       await this.featureFlags.invalidateCache();
-      broadcastFlags = await this.featureFlags.getEffectiveFlags();
-    }
+      const globalFlags = await this.featureFlags.getEffectiveFlags();
+      this.eventEmitter.emit(DOMAIN_EVENTS.STORE_FLAGS_UPDATED, {
+        flags: globalFlags,
+      } satisfies StoreFlagsUpdatedEvent);
 
-    const flagsUpdatedEvent: StoreFlagsUpdatedEvent = {
-      ...(broadcastStoreId ? { storeId: broadcastStoreId } : {}),
-      flags: broadcastFlags,
-    };
-    this.eventEmitter.emit(DOMAIN_EVENTS.STORE_FLAGS_UPDATED, flagsUpdatedEvent);
+      if (touchedStoreIds.size > 0) {
+        const affectedStores = await this.prisma.withSystem((tx) =>
+          tx.store.findMany({
+            where: { id: { in: Array.from(touchedStoreIds) } },
+            select: { id: true, city: true },
+          }),
+        );
+        for (const store of affectedStores) {
+          const effectiveFlags = await this.featureFlags.getEffectiveFlags(store.id, store.city);
+          this.eventEmitter.emit(DOMAIN_EVENTS.STORE_FLAGS_UPDATED, {
+            storeId: store.id,
+            flags: effectiveFlags,
+          } satisfies StoreFlagsUpdatedEvent);
+        }
+      }
+    }
 
     appLogger.info(
       {
         event: 'admin_feature_flag_updated',
         adminUserId: actor.sub,
         flagKey: key,
-        ...(broadcastStoreId ? { storeId: broadcastStoreId } : {}),
+        ...(loggedStoreId ? { storeId: loggedStoreId } : {}),
       },
       'Admin updated feature flag and broadcast update',
     );
@@ -1117,10 +1212,24 @@ export class AdminService {
   }
 
   async monitorOrders(query: AdminOrdersMonitorQuery, nowUtc: Date = new Date()) {
+    if (query.onlyStuck && query.status && query.status !== 'PLACED') {
+      return {
+        orders: [],
+        stuckPlacedCount: 0,
+        totalCount: 0,
+      };
+    }
+
+    const stuckCutoff = new Date(nowUtc.getTime() - STUCK_PLACED_THRESHOLD_SECONDS * 1000);
+
     const rows = await this.prisma.withSystem((tx) =>
       tx.order.findMany({
         where: {
-          ...(query.status ? { status: query.status } : {}),
+          ...(query.onlyStuck
+            ? { status: 'PLACED', placedAt: { lt: stuckCutoff } }
+            : query.status
+              ? { status: query.status }
+              : {}),
           ...(query.storeId ? { storeId: query.storeId } : {}),
         },
         include: {
@@ -1128,19 +1237,19 @@ export class AdminService {
           customer: { select: { id: true, name: true, phone: true } },
           _count: { select: { items: true } },
         },
-        orderBy: [{ placedAt: 'desc' }, { id: 'desc' }],
+        orderBy: query.onlyStuck
+          ? [{ placedAt: 'asc' }, { id: 'asc' }]
+          : [{ placedAt: 'desc' }, { id: 'desc' }],
         take: query.limit,
       }),
     );
 
     const mapped = rows
       .map((order) => {
-        const placedAgeSeconds = Math.max(
-          0,
-          Math.floor((nowUtc.getTime() - order.placedAt.getTime()) / 1000),
-        );
+        const placedAgeMs = Math.max(0, nowUtc.getTime() - order.placedAt.getTime());
+        const placedAgeSeconds = Math.floor(placedAgeMs / 1000);
         const isStuckPlaced =
-          order.status === 'PLACED' && placedAgeSeconds > STUCK_PLACED_THRESHOLD_SECONDS;
+          order.status === 'PLACED' && placedAgeMs > STUCK_PLACED_THRESHOLD_SECONDS * 1000;
 
         return {
           id: order.id,
@@ -1170,6 +1279,9 @@ export class AdminService {
     mapped.sort((a, b) => {
       if (a.isStuckPlaced !== b.isStuckPlaced) {
         return a.isStuckPlaced ? -1 : 1;
+      }
+      if (a.isStuckPlaced && b.isStuckPlaced) {
+        return a.placedAt.localeCompare(b.placedAt);
       }
       return b.placedAt.localeCompare(a.placedAt);
     });
