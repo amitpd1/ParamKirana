@@ -10,6 +10,8 @@ import type {
   CustomerAddressView,
   CustomerOrderDetail,
   CustomerOrdersListResponse,
+  DeliveryHelperCompleteResponse,
+  DeliveryHelperOrderView,
   DpdpDataExportResponse,
   DpdpDeleteAccountResponse,
   OtpRequestResponse,
@@ -341,7 +343,7 @@ export const apiClient = {
 
   logout(
     payload: { refreshToken?: string },
-    options?: Omit<ApiRequestOptions, 'method' | 'body'>,
+    options: Omit<ApiRequestOptions, 'method' | 'body'> & { accessToken: string },
   ): Promise<{ loggedOut: true }> {
     return apiRequest<{ loggedOut: true }>('/api/v1/auth/logout', {
       ...options,
@@ -464,5 +466,26 @@ export const apiClient = {
       ...options,
       method: 'DELETE',
     });
+  },
+
+  getDeliveryLink(
+    token: string,
+    options?: Omit<ApiRequestOptions, 'method' | 'body'>,
+  ): Promise<DeliveryHelperOrderView> {
+    return apiRequest<DeliveryHelperOrderView>(
+      `/api/v1/delivery-link/${encodeURIComponent(token)}`,
+      options,
+    );
+  },
+
+  completeDeliveryLink(
+    token: string,
+    payload: { paymentReceived: boolean; paymentMethod?: 'CASH' | 'UPI_DIRECT' },
+    options?: Omit<ApiRequestOptions, 'method' | 'body'>,
+  ): Promise<DeliveryHelperCompleteResponse> {
+    return apiRequest<DeliveryHelperCompleteResponse>(
+      `/api/v1/delivery-link/${encodeURIComponent(token)}/delivered`,
+      { ...options, method: 'POST', body: payload },
+    );
   },
 };
