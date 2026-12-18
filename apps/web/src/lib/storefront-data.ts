@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { cache } from 'react';
 import { apiClient, isApiError } from './api-client';
-import type { StorefrontProfile } from './api-types';
+import type { StorefrontCatalogResponse, StorefrontProfile } from './api-types';
 import { normalizeLocale, t } from './i18n';
 import { resolveThemePalette } from './theme';
 
@@ -61,6 +61,54 @@ export const getCachedStorefrontProfile = cache(
     }
   },
 );
+
+export const getCachedStorefrontCatalog = cache(
+  async (rawSlug: string): Promise<StorefrontCatalogResponse | null> => {
+    const slug = normalizeStoreSlugParam(rawSlug);
+    if (!slug) {
+      return null;
+    }
+
+    try {
+      return await apiClient.getStorefrontCatalog(
+        slug,
+        { limit: 24 },
+        { next: { revalidate: 30 } },
+      );
+    } catch {
+      return null;
+    }
+  },
+);
+
+export function buildTelHref(rawPhone: string | null | undefined): string | null {
+  if (!rawPhone) {
+    return null;
+  }
+  const trimmed = rawPhone.trim();
+  const hasLeadingPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length < 10 || digits.length > 15) {
+    return null;
+  }
+  return `tel:${hasLeadingPlus ? '+' : ''}${digits}`;
+}
+
+export function buildWhatsAppHref(
+  rawPhone: string | null | undefined,
+  prefillMessage?: string,
+): string | null {
+  if (!rawPhone) {
+    return null;
+  }
+  const digits = rawPhone.replace(/\D/g, '');
+  if (digits.length < 10) {
+    return null;
+  }
+  const normalized = digits.length === 10 ? `91${digits}` : digits;
+  const query = prefillMessage ? `?text=${encodeURIComponent(prefillMessage)}` : '';
+  return `https://wa.me/${normalized}${query}`;
+}
 
 export function buildStorefrontMetadata(store: StorefrontProfile | null): Metadata {
   if (!store) {
