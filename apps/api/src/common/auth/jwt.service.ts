@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { SignJWT, jwtVerify } from 'jose';
 import type { UserRole } from '@paramkirana/shared';
 import { resolveJwtSecret } from '../env-security';
@@ -15,7 +15,7 @@ export class JwtTokenService {
   private readonly secretKey: Uint8Array;
   private readonly accessTtlSeconds: number;
 
-  constructor(secret?: string, accessTtlSeconds?: number) {
+  constructor(@Optional() secret?: string, @Optional() accessTtlSeconds?: number) {
     const rawSecret = resolveJwtSecret(secret);
     this.secretKey = new TextEncoder().encode(rawSecret);
     this.accessTtlSeconds =
