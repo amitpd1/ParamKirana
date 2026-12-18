@@ -60,7 +60,7 @@ jobs:
 
   e2e-playwright:
     name: Consumer & Admin Playwright E2E Suite
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
