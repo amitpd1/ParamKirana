@@ -11,6 +11,9 @@ import { HealthController } from './health/health.controller';
 import { AdSlotsModule } from './modules/ad-slots/ad-slots.module';
 import { AgentGatewayModule } from './modules/agent-gateway/agent-gateway.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
+import { CartModule } from './modules/cart/cart.module';
+import { CustomerAuthModule } from './modules/customer-auth/customer-auth.module';
+import { CustomerOrdersModule } from './modules/customer-orders/customer-orders.module';
 import { FeatureFlagsModule } from './modules/feature-flags/feature-flags.module';
 import { OwnerAuthModule } from './modules/owner-auth/owner-auth.module';
 import { OwnerCatalogModule } from './modules/owner-catalog/owner-catalog.module';
@@ -28,6 +31,9 @@ const devToolsEnabled = isDevToolsEnabled();
     FeatureFlagsModule,
     AdSlotsModule,
     StorefrontModule,
+    CustomerAuthModule,
+    CartModule,
+    CustomerOrdersModule,
     OwnerAuthModule,
     StoresModule,
     OwnerCatalogModule,
