@@ -5,6 +5,7 @@ import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers/app_providers.dart';
+import '../ai_assistant/ai_assistant_sheet.dart';
 import 'dpdp_privacy_screen.dart';
 import 'edit_shop_profile_screen.dart';
 
@@ -39,6 +40,7 @@ class MoreTabView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final authState = ref.watch(authControllerProvider);
+    final flags = ref.watch(featureFlagsProvider);
     final store = authState.storeOverview?.store;
     final maskedPhone = authState.session?.user.phoneMasked ?? '';
 
@@ -129,6 +131,19 @@ class MoreTabView extends ConsumerWidget {
           onTap: onOpenBatteryGuide,
         ),
         const SizedBox(height: 8),
+
+        // AI Assistant entry point is strictly gated behind ai_assistant_enabled (false in MVP).
+        if (flags.aiAssistantEnabled) ...[
+          _MoreMenuTile(
+            tileKey: const Key('more_ai_assistant_tile'),
+            icon: Icons.auto_awesome,
+            iconColor: const Color(0xFF0F766E),
+            title: l10n.aiAssistantTitle,
+            subtitle: l10n.moreAiAssistantSubtitle,
+            onTap: () => unawaited(showAiAssistantSheet(context, ref)),
+          ),
+          const SizedBox(height: 8),
+        ],
 
         // Language Picker
         Card(

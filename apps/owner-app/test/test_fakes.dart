@@ -50,6 +50,15 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
   final List<Map<String, dynamic>> paymentReceivedCalls = [];
   final List<CreateCustomItemRequest> customItemRequests = [];
   final List<Map<String, dynamic>> registeredDeviceTokens = [];
+  final List<Map<String, dynamic>> executedAgentActions = [];
+  bool? agentEnabledOverride;
+  Future<AgentExecuteResponseDto> Function({
+    required String toolName,
+    required Map<String, Object?> arguments,
+    required bool confirmedByOwner,
+    required String agentActionId,
+    required bool highRiskOverride,
+  })? onExecuteAgentTool;
   int dataExportCalls = 0;
   int deleteAccountCalls = 0;
   TodayStoreSummary? dailySummaryOverride;
@@ -675,6 +684,74 @@ class FakeOwnerApiGateway implements OwnerApiGateway {
     return PaymentReceivedResult(
       order: updated.copyWith(items: const []),
       alreadyConfirmed: false,
+    );
+  }
+
+  @override
+  Future<AgentGatewayConfigDto> getAgentConfig() async {
+    final enabled = agentEnabledOverride ??
+        ownerStoreOverview?.featureFlags.aiAssistantEnabled ??
+        false;
+    return AgentGatewayConfigDto(enabled: enabled);
+  }
+
+  @override
+  Future<AgentExecuteResponseDto> executeAgentTool({
+    required String toolName,
+    required Map<String, Object?> arguments,
+    required bool confirmedByOwner,
+    required String agentActionId,
+    bool highRiskOverride = false,
+  }) async {
+    executedAgentActions.add({
+      'toolName': toolName,
+      'arguments': Map<String, Object?>.from(arguments),
+      'confirmedByOwner': confirmedByOwner,
+      'agentActionId': agentActionId,
+      'highRiskOverride': highRiskOverride,
+    });
+    if (onExecuteAgentTool != null) {
+      return onExecuteAgentTool!(
+        toolName: toolName,
+        arguments: arguments,
+        confirmedByOwner: confirmedByOwner,
+        agentActionId: agentActionId,
+        highRiskOverride: highRiskOverride,
+      );
+    }
+    final enabled = agentEnabledOverride ??
+        ownerStoreOverview?.featureFlags.aiAssistantEnabled ??
+        false;
+    if (!enabled) {
+      throw const OwnerApiException(
+        message: 'The AI assistant is currently disabled for this store.',
+        statusCode: 403,
+        code: 'FEATURE_DISABLED',
+      );
+    }
+    if (!confirmedByOwner) {
+      throw const OwnerApiException(
+        message: 'Mutating agent actions require explicit confirmedByOwner: true.',
+        statusCode: 400,
+        code: 'OWNER_CONFIRMATION_REQUIRED',
+      );
+    }
+    if (toolName == 'toggle_store_open_status' &&
+        arguments['isOpenNow'] is bool &&
+        ownerStoreOverview != null) {
+      ownerStoreOverview = ownerStoreOverview!.copyWith(
+        store: ownerStoreOverview!.store.copyWith(
+          isOpenNow: arguments['isOpenNow'] as bool,
+        ),
+      );
+    }
+    return AgentExecuteResponseDto(
+      executed: true,
+      replayed: false,
+      agentActionId: agentActionId,
+      toolName: toolName,
+      auditLogId: 'audit-${executedAgentActions.length}',
+      result: Map<String, dynamic>.from(arguments),
     );
   }
 }

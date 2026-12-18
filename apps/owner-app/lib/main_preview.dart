@@ -1269,4 +1269,24 @@ class _PreviewApiGateway implements OwnerApiGateway {
     _orders[orderId] = updated;
     return PaymentReceivedResult(order: updated, alreadyConfirmed: false);
   }
+
+  @override
+  Future<AgentGatewayConfigDto> getAgentConfig() async {
+    return const AgentGatewayConfigDto(enabled: false);
+  }
+
+  @override
+  Future<AgentExecuteResponseDto> executeAgentTool({
+    required String toolName,
+    required Map<String, Object?> arguments,
+    required bool confirmedByOwner,
+    required String agentActionId,
+    bool highRiskOverride = false,
+  }) async {
+    throw const OwnerApiException(
+      message: 'The AI assistant is currently disabled in MVP preview.',
+      statusCode: 403,
+      code: 'FEATURE_DISABLED',
+    );
+  }
 }

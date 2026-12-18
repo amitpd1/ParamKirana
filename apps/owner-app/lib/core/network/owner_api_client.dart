@@ -141,6 +141,16 @@ abstract class OwnerApiGateway {
     String? method,
     int? amountPaise,
   });
+
+  Future<AgentGatewayConfigDto> getAgentConfig();
+
+  Future<AgentExecuteResponseDto> executeAgentTool({
+    required String toolName,
+    required Map<String, Object?> arguments,
+    required bool confirmedByOwner,
+    required String agentActionId,
+    bool highRiskOverride = false,
+  });
 }
 
 /// Dio HTTP client with single-flight JWT refresh and Pino-safe logging.
@@ -626,6 +636,55 @@ class OwnerApiClient implements OwnerApiGateway {
         },
       );
       return PaymentReceivedResult.fromJson(response.data!);
+    });
+  }
+
+  @override
+  Future<AgentGatewayConfigDto> getAgentConfig() async {
+    return _guard(() async {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/api/v1/owner/agent/config',
+      );
+      return AgentGatewayConfigDto.fromJson(
+        response.data ?? const <String, dynamic>{},
+      );
+    });
+  }
+
+  @override
+  Future<AgentExecuteResponseDto> executeAgentTool({
+    required String toolName,
+    required Map<String, Object?> arguments,
+    required bool confirmedByOwner,
+    required String agentActionId,
+    bool highRiskOverride = false,
+  }) async {
+    if (!confirmedByOwner) {
+      throw ArgumentError.value(
+        confirmedByOwner,
+        'confirmedByOwner',
+        'Mutating AI agent tools require explicit owner confirmation.',
+      );
+    }
+    return _guard(() async {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/owner/agent/execute',
+        data: {
+          'toolName': toolName,
+          'arguments': arguments,
+          'confirmedByOwner': true,
+          'agentActionId': agentActionId,
+          if (highRiskOverride) 'highRiskOverride': true,
+        },
+      );
+      final data = response.data;
+      if (data == null) {
+        throw const OwnerApiException(
+          message: 'Server returned an empty response for agent execution.',
+          code: 'INVALID_AGENT_RESPONSE',
+        );
+      }
+      return AgentExecuteResponseDto.fromJson(data);
     });
   }
 
