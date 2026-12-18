@@ -120,7 +120,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Start API & Web servers and run Playwright E2E suite
         run: |
-          pnpm --filter @paramkirana/api exec tsx src/main.ts > /tmp/e2e-api.log 2>&1 &
+          node apps/api/dist/main.js > /tmp/e2e-api.log 2>&1 &
           API_PID=$!
           pnpm --filter @paramkirana/web exec next start -H localhost -p 3000 > /tmp/e2e-web.log 2>&1 &
           WEB_PID=$!
