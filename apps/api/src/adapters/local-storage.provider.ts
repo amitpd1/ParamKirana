@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import sharp from 'sharp';
 import type { StorageProvider, StoredImageResult } from './interfaces';
 
@@ -28,7 +28,7 @@ export class LocalStorageProvider implements StorageProvider {
   private readonly baseDir: string;
   private readonly baseUrl: string;
 
-  constructor(baseDir?: string, baseUrl?: string) {
+  constructor(@Optional() baseDir?: string, @Optional() baseUrl?: string) {
     this.baseDir = resolve(baseDir ?? process.env['STORAGE_DIR'] ?? './uploads');
     this.baseUrl = (baseUrl ?? process.env['MEDIA_BASE_URL'] ?? 'http://localhost:4000/uploads')
       .replace(/\/+$/, '');
