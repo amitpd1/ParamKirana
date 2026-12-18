@@ -58,6 +58,98 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
+  e2e-playwright:
+    name: Consumer & Admin Playwright E2E Suite
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: paramkirana_admin
+          POSTGRES_PASSWORD: paramkirana_admin_dev
+          POSTGRES_DB: paramkirana
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+    env:
+      NODE_ENV: test
+      ENABLE_DEV_TOOLS: 'true'
+      DATABASE_URL: postgresql://paramkirana_app:paramkirana_app_dev@localhost:5432/paramkirana?schema=public
+      DATABASE_MIGRATION_URL: postgresql://paramkirana_admin:paramkirana_admin_dev@localhost:5432/paramkirana?schema=public
+      VALKEY_URL: redis://localhost:6379
+      JWT_SECRET: ci-test-secret-at-least-32-chars-long-12345
+      SKIP_DB_CONNECT: 'false'
+      PORT: '4000'
+      CORS_ORIGIN: http://localhost:3000
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NEXT_PUBLIC_SOCKET_URL: http://localhost:4000
+      API_BASE_URL: http://localhost:4000
+      APP_BASE_URL: http://localhost:3000
+      E2E_API_URL: http://localhost:4000
+      E2E_WEB_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile || pnpm install
+      - name: Initialize PostgreSQL restricted RLS role
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          PGPASSWORD=paramkirana_admin_dev psql -h localhost -U paramkirana_admin -d paramkirana -f infra/postgres/init/01-init-roles.sql
+      - name: Apply Prisma migrations & run dev seed
+        run: |
+          pnpm --filter @paramkirana/db db:generate
+          pnpm --filter @paramkirana/db db:migrate
+          pnpm --filter @paramkirana/db db:seed
+      - name: Build workspace packages
+        run: pnpm build
+      - name: Install Playwright Chromium browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Start API & Web servers and run Playwright E2E suite
+        run: |
+          node apps/api/dist/main.js > /tmp/e2e-api.log 2>&1 &
+          API_PID=$!
+          pnpm --filter @paramkirana/web exec next start -H localhost -p 3000 > /tmp/e2e-web.log 2>&1 &
+          WEB_PID=$!
+          trap "kill $API_PID $WEB_PID 2>/dev/null || true" EXIT
+          READY=0
+          for i in $(seq 1 45); do
+            if curl -sf http://localhost:4000/health > /dev/null && curl -sf http://localhost:3000 > /dev/null; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "E2E servers failed to become ready within 45s"
+            echo "--- API LOG ---"
+            cat /tmp/e2e-api.log || true
+            echo "--- WEB LOG ---"
+            cat /tmp/e2e-web.log || true
+            exit 1
+          fi
+          pnpm test:e2e
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
   flutter-owner-app:
     name: Flutter Owner App Analyze & Test
     runs-on: ubuntu-latest

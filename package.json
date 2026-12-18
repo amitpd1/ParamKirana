@@ -13,6 +13,7 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:e2e": "playwright test",
     "db:generate": "pnpm --filter @paramkirana/db db:generate",
     "db:migrate": "pnpm --filter @paramkirana/db db:migrate",
     "db:seed": "pnpm --filter @paramkirana/db db:seed",
@@ -20,6 +21,7 @@
     "infra:down": "docker compose -f infra/docker-compose.dev.yml down"
   },
   "devDependencies": {
+    "@playwright/test": "1.54.2",
     "@typescript-eslint/eslint-plugin": "8.18.1",
     "@typescript-eslint/parser": "8.18.1",
     "eslint": "9.17.0",
