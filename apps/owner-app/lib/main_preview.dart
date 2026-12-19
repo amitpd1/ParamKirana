@@ -39,6 +39,7 @@ class _ParamKiranaPreviewHost extends StatefulWidget {
 class _ParamKiranaPreviewHostState extends State<_ParamKiranaPreviewHost> {
   _PreviewMode _mode = _PreviewMode.home;
   bool _batteryWarningActive = true;
+  bool _controlsExpanded = false;
   int _instanceCounter = 0;
 
   late _PreviewAlarmBridge _alarmBridge;
@@ -95,6 +96,7 @@ class _ParamKiranaPreviewHostState extends State<_ParamKiranaPreviewHost> {
   void _switchMode(_PreviewMode nextMode) {
     setState(() {
       _mode = nextMode;
+      _controlsExpanded = false;
       _rebuildSession();
     });
   }
@@ -131,128 +133,230 @@ class _ParamKiranaPreviewHostState extends State<_ParamKiranaPreviewHost> {
     );
   }
 
+  String get _modeShortLabel => switch (_mode) {
+        _PreviewMode.home => 'Home',
+        _PreviewMode.onboarding => 'Wizard',
+        _PreviewMode.login => 'Login',
+      };
+
+  Widget _buildPreviewApp() {
+    return ProviderScope(
+      key: ValueKey('preview_scope_$_instanceCounter'),
+      overrides: [
+        ownerApiProvider.overrideWithValue(_api),
+        tokenStorageProvider.overrideWithValue(_storage),
+        ownerDatabaseProvider.overrideWithValue(_db),
+        connectivityMonitorProvider.overrideWithValue(_connectivity),
+        orderAlarmBridgeProvider.overrideWithValue(_alarmBridge),
+        orderShareServiceProvider.overrideWithValue(_PreviewShareService()),
+        smsRetrieverProvider.overrideWithValue(_PreviewSmsRetriever()),
+        shopPhotoPickerProvider.overrideWithValue(_PreviewPhotoPicker()),
+        locationCaptureProvider.overrideWithValue(_PreviewLocationCapture()),
+      ],
+      child: const ParamKiranaOwnerApp(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'ParamKirana Owner — UI Preview',
       theme: ThemeData.dark(useMaterial3: true),
-      home: Scaffold(
-        backgroundColor: const Color(0xFF0F172A),
-        body: Column(
-          children: [
-            // Preview toolbar above the smartphone frame
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              color: const Color(0xFF1E293B),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.storefront, color: Color(0xFF2DD4BF)),
-                      SizedBox(width: 8),
-                      Text(
-                        'ParamKirana Owner UI Preview',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
+      home: LayoutBuilder(
+        builder: (context, constraints) {
+          final isMobileViewport = constraints.maxWidth < 600;
+          final appViewport = _buildPreviewApp();
+
+          return Scaffold(
+            backgroundColor: const Color(0xFF0F172A),
+            body: Column(
+              children: [
+                // Compact collapsible preview bar (zero clutter on real phones)
+                Material(
+                  color: const Color(0xFF1E293B),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
                       ),
-                    ],
-                  ),
-                  const SizedBox(width: 12),
-                  ChoiceChip(
-                    label: const Text('Shop Home (4 Tabs)'),
-                    selected: _mode == _PreviewMode.home,
-                    onSelected: (_) => _switchMode(_PreviewMode.home),
-                  ),
-                  ChoiceChip(
-                    label: const Text('5-Step Setup Wizard'),
-                    selected: _mode == _PreviewMode.onboarding,
-                    onSelected: (_) => _switchMode(_PreviewMode.onboarding),
-                  ),
-                  ChoiceChip(
-                    label: const Text('Login / OTP'),
-                    selected: _mode == _PreviewMode.login,
-                    onSelected: (_) => _switchMode(_PreviewMode.login),
-                  ),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFEA580C),
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: _triggerIncomingOrderBell,
-                    icon: const Icon(Icons.notifications_active, size: 18),
-                    label: const Text('Simulate New Order Bell'),
-                  ),
-                  FilterChip(
-                    label: const Text('Xiaomi Battery Warning'),
-                    selected: _batteryWarningActive,
-                    onSelected: (_) => _toggleBatteryWarning(),
-                  ),
-                ],
-              ),
-            ),
-            // Centered realistic Android smartphone viewport
-            Expanded(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Container(
-                    width: 412,
-                    constraints: const BoxConstraints(maxHeight: 840),
-                    decoration: BoxDecoration(
-                      color: Colors.black,
-                      borderRadius: BorderRadius.circular(32),
-                      border: Border.all(
-                        color: const Color(0xFF334155),
-                        width: 6,
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Colors.black54,
-                          blurRadius: 32,
-                          offset: Offset(0, 14),
-                        ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(26),
-                      child: ProviderScope(
-                        key: ValueKey('preview_scope_$_instanceCounter'),
-                        overrides: [
-                          ownerApiProvider.overrideWithValue(_api),
-                          tokenStorageProvider.overrideWithValue(_storage),
-                          ownerDatabaseProvider.overrideWithValue(_db),
-                          connectivityMonitorProvider
-                              .overrideWithValue(_connectivity),
-                          orderAlarmBridgeProvider
-                              .overrideWithValue(_alarmBridge),
-                          orderShareServiceProvider
-                              .overrideWithValue(_PreviewShareService()),
-                          smsRetrieverProvider
-                              .overrideWithValue(_PreviewSmsRetriever()),
-                          shopPhotoPickerProvider
-                              .overrideWithValue(_PreviewPhotoPicker()),
-                          locationCaptureProvider
-                              .overrideWithValue(_PreviewLocationCapture()),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            height: 36,
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.science_outlined,
+                                  size: 16,
+                                  color: Color(0xFF2DD4BF),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Preview · $_modeShortLabel',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const Spacer(),
+                                SizedBox(
+                                  height: 30,
+                                  child: FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFFEA580C),
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                      ),
+                                      textStyle: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    onPressed: _triggerIncomingOrderBell,
+                                    icon: const Icon(
+                                      Icons.notifications_active,
+                                      size: 14,
+                                    ),
+                                    label: const Text('Order Bell'),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                SizedBox(
+                                  height: 30,
+                                  child: OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: Colors.white,
+                                      side: const BorderSide(
+                                        color: Color(0xFF475569),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                      ),
+                                      textStyle: const TextStyle(fontSize: 12),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    onPressed: () => setState(
+                                      () => _controlsExpanded =
+                                          !_controlsExpanded,
+                                    ),
+                                    icon: Icon(
+                                      _controlsExpanded
+                                          ? Icons.expand_less
+                                          : Icons.tune,
+                                      size: 15,
+                                    ),
+                                    label: Text(
+                                      _controlsExpanded ? 'Hide' : 'Modes',
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (_controlsExpanded)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6, bottom: 2),
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    ChoiceChip(
+                                      label: const Text('Home'),
+                                      labelStyle: const TextStyle(fontSize: 12),
+                                      visualDensity: VisualDensity.compact,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      selected: _mode == _PreviewMode.home,
+                                      onSelected: (_) =>
+                                          _switchMode(_PreviewMode.home),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    ChoiceChip(
+                                      label: const Text('Setup Wizard'),
+                                      labelStyle: const TextStyle(fontSize: 12),
+                                      visualDensity: VisualDensity.compact,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      selected:
+                                          _mode == _PreviewMode.onboarding,
+                                      onSelected: (_) =>
+                                          _switchMode(_PreviewMode.onboarding),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    ChoiceChip(
+                                      label: const Text('Login / OTP'),
+                                      labelStyle: const TextStyle(fontSize: 12),
+                                      visualDensity: VisualDensity.compact,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      selected: _mode == _PreviewMode.login,
+                                      onSelected: (_) =>
+                                          _switchMode(_PreviewMode.login),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    FilterChip(
+                                      label: const Text('Battery Banner'),
+                                      labelStyle: const TextStyle(fontSize: 12),
+                                      visualDensity: VisualDensity.compact,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      selected: _batteryWarningActive,
+                                      onSelected: (_) =>
+                                          _toggleBatteryWarning(),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                         ],
-                        child: const ParamKiranaOwnerApp(),
                       ),
                     ),
                   ),
                 ),
-              ),
+                // Full-screen on phones; realistic device bezel on desktop/Chrome
+                Expanded(
+                  child: isMobileViewport
+                      ? appViewport
+                      : Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Container(
+                              width: 412,
+                              constraints: const BoxConstraints(maxHeight: 840),
+                              decoration: BoxDecoration(
+                                color: Colors.black,
+                                borderRadius: BorderRadius.circular(32),
+                                border: Border.all(
+                                  color: const Color(0xFF334155),
+                                  width: 6,
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Colors.black54,
+                                    blurRadius: 32,
+                                    offset: Offset(0, 14),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(26),
+                                child: appViewport,
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
