@@ -1,3 +1,4 @@
+import '../config/app_config.dart';
 import '../feature_flags.dart';
 
 class AuthUser {
@@ -856,10 +857,7 @@ class DeliveryHelperLinkDto {
   final String path;
   final DateTime expiresAt;
 
-  String get fullUrl {
-    final normalizedPath = path.startsWith('/') ? path : '/$path';
-    return 'https://paramkirana.in$normalizedPath';
-  }
+  String get fullUrl => AppConfig.deliveryHelperUrl(path);
 
   factory DeliveryHelperLinkDto.fromJson(Map<String, dynamic> json) {
     return DeliveryHelperLinkDto(

@@ -17,10 +17,12 @@ apps/owner-app/.flutter-plugins*
 .env
 .env.*
 !.env.example
+!infra/.env.staging.example
 *.pem
 *.key
 *.p12
 *.jks
+key.properties
 google-services.json
 firebase-service-account*.json
 

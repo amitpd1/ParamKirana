@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/formatters/indian_formatters.dart';
 import '../../core/models/owner_models.dart';
 import '../../core/providers/app_providers.dart';
@@ -110,8 +111,8 @@ class _ShareTabViewState extends ConsumerState<ShareTabView> {
     final store = overview?.store;
     final shopName = store?.name ?? l10n.appTitle;
     final slug = store?.slug ?? 'my-kirana';
-    final displayLink = 'paramkirana.in/$slug';
-    final fullUrl = 'https://$displayLink';
+    final displayLink = AppConfig.storeDisplayLink(slug);
+    final fullUrl = AppConfig.storeUrl(slug);
     final summary = _liveSummary ?? overview?.todaySummary;
 
     return RefreshIndicator(

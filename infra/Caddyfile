@@ -1,0 +1,42 @@
+{
+	email {$TLS_EMAIL:ops@paramkirana.in}
+}
+
+{$STAGING_DOMAIN:staging.paramkirana.in} {
+	encode zstd gzip
+
+	request_body {
+		max_size 10MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+
+	handle /socket.io/* {
+		reverse_proxy api:4000
+	}
+
+	handle /health {
+		reverse_proxy api:4000
+	}
+
+	handle_path /uploads/* {
+		header Content-Security-Policy "default-src 'none'; sandbox"
+		header Cache-Control "public, max-age=31536000, immutable"
+		root * /srv/uploads
+		file_server
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

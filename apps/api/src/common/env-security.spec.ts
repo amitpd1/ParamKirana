@@ -3,6 +3,8 @@ import { JwtTokenService } from './auth/jwt.service';
 import { OtpSecurityService } from './auth/otp.service';
 import {
   isDevToolsEnabled,
+  isSwaggerEnabled,
+  resolveAllowedCorsOrigins,
   resolveDeliveryLinkSecret,
   resolveJwtSecret,
   validateRuntimeSecurityConfig,
@@ -101,6 +103,97 @@ describe('env-security guards', () => {
           JWT_SECRET: VALID_SECRET,
         }),
       ).not.toThrow();
+
+      // Staging (NODE_ENV=production + APP_ENV=staging) allows disabled/webhook/fcm-v1 but never mock
+      expect(() =>
+        validateRuntimeSecurityConfig({
+          NODE_ENV: 'production',
+          APP_ENV: 'staging',
+          JWT_SECRET: VALID_SECRET,
+          SMS_PROVIDER: 'disabled',
+          FCM_PROVIDER: 'fcm-v1',
+          WHATSAPP_PROVIDER: 'disabled',
+          VOICE_CALL_PROVIDER: 'disabled',
+        }),
+      ).not.toThrow();
+
+      expect(() =>
+        validateRuntimeSecurityConfig({
+          NODE_ENV: 'production',
+          APP_ENV: 'staging',
+          JWT_SECRET: VALID_SECRET,
+          SMS_PROVIDER: 'mock',
+          FCM_PROVIDER: 'fcm-v1',
+          WHATSAPP_PROVIDER: 'disabled',
+          VOICE_CALL_PROVIDER: 'disabled',
+        }),
+      ).toThrow(/SMS_PROVIDER/);
+
+      // Production forbids disabled SMS/FCM while allowing disabled optional WhatsApp/Voice
+      expect(() =>
+        validateRuntimeSecurityConfig({
+          NODE_ENV: 'production',
+          JWT_SECRET: VALID_SECRET,
+          SMS_PROVIDER: 'disabled',
+          FCM_PROVIDER: 'fcm-v1',
+          WHATSAPP_PROVIDER: 'disabled',
+          VOICE_CALL_PROVIDER: 'disabled',
+        }),
+      ).toThrow(/SMS_PROVIDER/);
+
+      expect(() =>
+        validateRuntimeSecurityConfig({
+          NODE_ENV: 'production',
+          JWT_SECRET: VALID_SECRET,
+          SMS_PROVIDER: 'webhook',
+          FCM_PROVIDER: 'fcm-v1',
+          WHATSAPP_PROVIDER: 'disabled',
+          VOICE_CALL_PROVIDER: 'disabled',
+        }),
+      ).not.toThrow();
+    });
+
+    it('resolves strict CORS allowlists and gates Swagger UI outside dev/test', () => {
+      expect(resolveAllowedCorsOrigins({ NODE_ENV: 'development' })).toBe(true);
+      expect(resolveAllowedCorsOrigins({ NODE_ENV: 'production' })).toEqual([]);
+      expect(
+        resolveAllowedCorsOrigins({
+          NODE_ENV: 'production',
+          CORS_ORIGIN: 'https://staging.paramkirana.in/path/, https://ADMIN.paramkirana.in, not-a-url',
+        }),
+      ).toEqual(['https://staging.paramkirana.in', 'https://admin.paramkirana.in']);
+      expect(
+        resolveAllowedCorsOrigins({
+          NODE_ENV: 'production',
+          CORS_ORIGIN: '*',
+        }),
+      ).toEqual([]);
+
+      // Placeholder templates like REPLACE_WITH_... must be rejected outside dev/test
+      expect(() =>
+        resolveJwtSecret(undefined, {
+          NODE_ENV: 'production',
+          APP_ENV: 'staging',
+          JWT_SECRET: 'REPLACE_WITH_32_PLUS_CHAR_RANDOM_JWT_SECRET',
+        }),
+      ).toThrow(/placeholder/);
+
+      // Unknown APP_ENV values must fail closed even if NODE_ENV=development
+      expect(
+        isDevToolsEnabled({
+          NODE_ENV: 'development',
+          APP_ENV: 'stage',
+          ENABLE_DEV_TOOLS: 'true',
+        }),
+      ).toBe(false);
+
+      expect(isSwaggerEnabled({ NODE_ENV: 'development' })).toBe(true);
+      expect(isSwaggerEnabled({ NODE_ENV: 'production' })).toBe(false);
+      expect(isSwaggerEnabled({ NODE_ENV: 'production', ENABLE_SWAGGER: 'true' })).toBe(false);
+      expect(isSwaggerEnabled({ NODE_ENV: 'production', APP_ENV: 'staging' })).toBe(false);
+      expect(
+        isSwaggerEnabled({ NODE_ENV: 'production', APP_ENV: 'staging', ENABLE_SWAGGER: 'true' }),
+      ).toBe(true);
     });
   });
 

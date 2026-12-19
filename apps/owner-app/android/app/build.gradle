@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id "com.android.application"
     id "org.jetbrains.kotlin.android"
@@ -6,6 +8,29 @@ plugins {
 
 if (file("google-services.json").exists()) {
     apply plugin: "com.google.gms.google-services"
+}
+
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("key.properties")
+def hasReleaseKeystore = false
+def resolvedStoreFile = null
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+    def storeFilePath = keystoreProperties.getProperty("storeFile")?.trim()
+    def storePwd = keystoreProperties.getProperty("storePassword")?.trim()
+    def keyAliasVal = keystoreProperties.getProperty("keyAlias")?.trim()
+    def keyPwd = keystoreProperties.getProperty("keyPassword")?.trim()
+    if (storeFilePath && storePwd && keyAliasVal && keyPwd) {
+        def candidateFile = rootProject.file(storeFilePath)
+        if (candidateFile.exists()) {
+            resolvedStoreFile = candidateFile
+            hasReleaseKeystore = true
+        } else {
+            logger.warn("ParamKirana: key.properties storeFile not found at ${candidateFile.absolutePath}; release APK will be unsigned.")
+        }
+    } else {
+        logger.warn("ParamKirana: key.properties is missing required non-empty signing fields; release APK will be unsigned.")
+    }
 }
 
 android {
@@ -30,11 +55,27 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            release {
+                storeFile = resolvedStoreFile
+                storePassword = keystoreProperties.getProperty("storePassword").trim()
+                keyAlias = keystoreProperties.getProperty("keyAlias").trim()
+                keyPassword = keystoreProperties.getProperty("keyPassword").trim()
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled = true
             shrinkResources = true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.release
+            } else {
+                logger.warn("ParamKirana: Building unsigned release APK (add android/key.properties before sideloading or Play upload).")
+            }
         }
         debug {
             minifyEnabled = false

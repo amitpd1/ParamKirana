@@ -1,2 +1,3 @@
 -keep class com.paramkirana.owner.alerts.** { *; }
+-keep class com.paramkirana.owner.ai.** { *; }
 -keepattributes *Annotation*

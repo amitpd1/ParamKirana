@@ -11,6 +11,7 @@ import {
 import { JoinOrderRoomSchema } from '@paramkirana/shared';
 import type { Server, Socket } from 'socket.io';
 import { type AccessTokenPayload, JwtTokenService } from '../common/auth/jwt.service';
+import { resolveAllowedCorsOrigins } from '../common/env-security';
 import { appLogger } from '../common/logger';
 import { PrismaService } from '../common/prisma.service';
 import {
@@ -21,7 +22,24 @@ import {
   type StoreFlagsUpdatedEvent,
 } from './domain-events';
 
-@WebSocketGateway({ namespace: '/realtime', cors: { origin: true, credentials: true } })
+@WebSocketGateway({
+  namespace: '/realtime',
+  cors: {
+    origin: (
+      requestOrigin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      const allowed = resolveAllowedCorsOrigins();
+      if (allowed === true || !requestOrigin) {
+        callback(null, true);
+        return;
+      }
+      const normalized = requestOrigin.trim().replace(/\/+$/, '');
+      callback(null, allowed.includes(normalized));
+    },
+    credentials: true,
+  },
+})
 export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   @WebSocketServer()
   server!: Server;

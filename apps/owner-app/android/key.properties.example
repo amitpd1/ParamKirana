@@ -1,0 +1,8 @@
+# Copy to apps/owner-app/android/key.properties (NEVER commit key.properties or *.jks)
+# Generate a staging/upload keystore with:
+#   keytool -genkey -v -keystore paramkirana-staging.jks -keyalg RSA -keysize 2048 -validity 10000 -alias paramkirana
+
+storePassword=REPLACE_WITH_KEYSTORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=paramkirana
+storeFile=paramkirana-staging.jks

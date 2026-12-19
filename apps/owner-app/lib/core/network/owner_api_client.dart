@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 
 import '../auth/token_storage.dart';
+import '../config/app_config.dart';
 import '../logging/safe_logger.dart';
 import '../models/owner_models.dart';
 
@@ -202,10 +203,7 @@ class OwnerApiClient implements OwnerApiGateway {
     _dio.interceptors.add(_SafeLoggingInterceptor(logger: _logger));
   }
 
-  static const String defaultBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:3001',
-  );
+  static String get defaultBaseUrl => AppConfig.apiBaseUrl;
 
   final TokenStorage _tokenStorage;
   final SafeLogger _logger;
