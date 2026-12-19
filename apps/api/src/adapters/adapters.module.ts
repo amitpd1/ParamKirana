@@ -3,6 +3,7 @@ import {
   type ExternalProviderKind,
   resolveExternalProviderName,
 } from '../common/env-security';
+import { FcmHttpV1Provider } from './fcm-v1.provider';
 import {
   FCM_PROVIDER,
   SMS_PROVIDER,
@@ -17,14 +18,22 @@ import {
   MockVoiceCallProvider,
   MockWhatsAppProvider,
 } from './mock-providers';
+import {
+  DisabledFcmProvider,
+  DisabledSmsProvider,
+  DisabledVoiceCallProvider,
+  DisabledWhatsAppProvider,
+  WebhookSmsProvider,
+} from './staging-providers';
 
 function resolveAdapterOrThrow<T>(
   envVar: ExternalProviderKind,
-  createMock: () => T,
+  factories: Record<string, () => T>,
 ): T {
   const providerName = resolveExternalProviderName(envVar);
-  if (providerName === 'mock') {
-    return createMock();
+  const factory = factories[providerName];
+  if (factory) {
+    return factory();
   }
   throw new Error(
     `Provider "${providerName}" configured in ${envVar} is not wired in AdaptersModule yet. Refusing to silently fall back to Mock provider.`,
@@ -36,21 +45,38 @@ function resolveAdapterOrThrow<T>(
   providers: [
     {
       provide: SMS_PROVIDER,
-      useFactory: () => resolveAdapterOrThrow('SMS_PROVIDER', () => new MockSmsProvider()),
+      useFactory: () =>
+        resolveAdapterOrThrow('SMS_PROVIDER', {
+          mock: () => new MockSmsProvider(),
+          webhook: () => WebhookSmsProvider.fromEnv(),
+          disabled: () => new DisabledSmsProvider(),
+        }),
     },
     {
       provide: FCM_PROVIDER,
-      useFactory: () => resolveAdapterOrThrow('FCM_PROVIDER', () => new MockFcmProvider()),
+      useFactory: () =>
+        resolveAdapterOrThrow('FCM_PROVIDER', {
+          mock: () => new MockFcmProvider(),
+          fcm: () => FcmHttpV1Provider.fromEnv(),
+          'fcm-v1': () => FcmHttpV1Provider.fromEnv(),
+          disabled: () => new DisabledFcmProvider(),
+        }),
     },
     {
       provide: WHATSAPP_PROVIDER,
       useFactory: () =>
-        resolveAdapterOrThrow('WHATSAPP_PROVIDER', () => new MockWhatsAppProvider()),
+        resolveAdapterOrThrow('WHATSAPP_PROVIDER', {
+          mock: () => new MockWhatsAppProvider(),
+          disabled: () => new DisabledWhatsAppProvider(),
+        }),
     },
     {
       provide: VOICE_CALL_PROVIDER,
       useFactory: () =>
-        resolveAdapterOrThrow('VOICE_CALL_PROVIDER', () => new MockVoiceCallProvider()),
+        resolveAdapterOrThrow('VOICE_CALL_PROVIDER', {
+          mock: () => new MockVoiceCallProvider(),
+          disabled: () => new DisabledVoiceCallProvider(),
+        }),
     },
     { provide: STORAGE_PROVIDER, useClass: LocalStorageProvider },
   ],

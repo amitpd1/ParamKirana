@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_gen/gen_l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/providers/app_providers.dart';
 import '../ai_assistant/ai_assistant_sheet.dart';
 import 'dpdp_privacy_screen.dart';
@@ -75,7 +76,7 @@ class MoreTabView extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'paramkirana.in/${store?.slug ?? 'my-kirana'}',
+                        AppConfig.storeDisplayLink(store?.slug ?? 'my-kirana'),
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,

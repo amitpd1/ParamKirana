@@ -12,6 +12,7 @@ export interface FeatureFlagCacheAdapter {
   del(key: string): Promise<void>;
   getVersion(): Promise<string>;
   bumpVersion(): Promise<string>;
+  ping?(): Promise<'up' | 'down' | 'skipped'>;
   close(): Promise<void>;
 }
 
@@ -20,6 +21,7 @@ export interface ValkeyClientLike {
   set(key: string, value: string, expiryMode: 'EX', time: number): Promise<unknown>;
   del(...keys: string[]): Promise<number>;
   incr(key: string): Promise<number>;
+  ping?(): Promise<string>;
   quit(): Promise<unknown>;
   disconnect(): void;
   on(event: 'error', listener: (error: Error) => void): unknown;
@@ -70,6 +72,10 @@ export class InMemoryFeatureFlagCacheAdapter implements FeatureFlagCacheAdapter 
   async bumpVersion(): Promise<string> {
     this.version += 1;
     return String(this.version);
+  }
+
+  async ping(): Promise<'up' | 'down' | 'skipped'> {
+    return 'skipped';
   }
 
   async close(): Promise<void> {
@@ -214,6 +220,22 @@ export class ValkeyFeatureFlagCacheAdapter implements FeatureFlagCacheAdapter, O
         'Valkey feature-flag cache version bump failed',
       );
       return '0';
+    }
+  }
+
+  async ping(): Promise<'up' | 'down' | 'skipped'> {
+    if (this.fallback || !this.redis) {
+      return 'skipped';
+    }
+    if (typeof this.redis.ping !== 'function') {
+      return 'skipped';
+    }
+
+    try {
+      const pong = await this.redis.ping();
+      return pong === 'PONG' ? 'up' : 'down';
+    } catch {
+      return 'down';
     }
   }
 

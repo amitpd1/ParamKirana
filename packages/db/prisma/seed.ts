@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismaClient, UnitType } from '@prisma/client';
-import pino from 'pino';
+import { pino } from 'pino';
 
 const logger = pino({ name: 'paramkirana-seed' });
 

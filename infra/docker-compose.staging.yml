@@ -1,0 +1,167 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: paramkirana-staging-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?POSTGRES_ADMIN_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?POSTGRES_ADMIN_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-paramkirana}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}
+    volumes:
+      - paramkirana_staging_pgdata:/var/lib/postgresql/data
+      - ./postgres/init-staging:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - internal
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: paramkirana-staging-valkey
+    restart: unless-stopped
+    command:
+      - valkey-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${VALKEY_PASSWORD:?VALKEY_PASSWORD is required}
+    volumes:
+      - paramkirana_staging_valkeydata:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$VALKEY_PASSWORD" valkey-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?VALKEY_PASSWORD is required}
+    networks:
+      - internal
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: migrator
+    container_name: paramkirana-staging-migrate
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      APP_ENV: staging
+      DATABASE_URL: postgresql://paramkirana_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-paramkirana}?schema=public
+      DATABASE_MIGRATION_URL: postgresql://${POSTGRES_ADMIN_USER}:${POSTGRES_ADMIN_PASSWORD}@postgres:5432/${POSTGRES_DB:-paramkirana}?schema=public
+      BOOTSTRAP_ADMIN_PHONE: ${BOOTSTRAP_ADMIN_PHONE:-}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-ParamKirana Admin}
+      BOOTSTRAP_STARTER_CATALOG: ${BOOTSTRAP_STARTER_CATALOG:-true}
+    networks:
+      - internal
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: runner
+    container_name: paramkirana-staging-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      APP_ENV: staging
+      PORT: "4000"
+      APP_BASE_URL: https://${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+      API_BASE_URL: https://${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+      CORS_ORIGIN: https://${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+      MEDIA_BASE_URL: https://${STAGING_DOMAIN:?STAGING_DOMAIN is required}/uploads
+      STORAGE_DIR: /srv/uploads
+      DATABASE_URL: postgresql://paramkirana_app:${POSTGRES_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-paramkirana}?schema=public
+      VALKEY_URL: redis://:${VALKEY_PASSWORD}@valkey:6379
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      DELIVERY_LINK_SECRET: ${DELIVERY_LINK_SECRET:-}
+      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
+      JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-2592000}
+      ENABLE_DEV_TOOLS: "false"
+      ENABLE_SWAGGER: ${ENABLE_SWAGGER:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Staging Option A defaults: real free FCM v1 (or disabled until Firebase JSON is added),
+      # webhook/disabled for SMS, disabled for optional WhatsApp & Voice call fallbacks.
+      FCM_PROVIDER: ${FCM_PROVIDER:-fcm-v1}
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+      SMS_PROVIDER: ${SMS_PROVIDER:-disabled}
+      SMS_WEBHOOK_URL: ${SMS_WEBHOOK_URL:-}
+      SMS_WEBHOOK_TOKEN: ${SMS_WEBHOOK_TOKEN:-}
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-disabled}
+      VOICE_CALL_PROVIDER: ${VOICE_CALL_PROVIDER:-disabled}
+    volumes:
+      - paramkirana_staging_uploads:/srv/uploads
+    networks:
+      - internal
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: https://${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+        NEXT_PUBLIC_SOCKET_URL: https://${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+        NEXT_PUBLIC_APP_URL: https://${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+    container_name: paramkirana-staging-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      APP_BASE_URL: https://${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+      API_BASE_URL: http://api:4000
+      NEXT_PUBLIC_API_URL: https://${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+      NEXT_PUBLIC_SOCKET_URL: https://${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+      NEXT_PUBLIC_APP_URL: https://${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+    networks:
+      - internal
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: paramkirana-staging-caddy
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      STAGING_DOMAIN: ${STAGING_DOMAIN:?STAGING_DOMAIN is required}
+      TLS_EMAIL: ${TLS_EMAIL:-ops@paramkirana.in}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - paramkirana_staging_uploads:/srv/uploads:ro
+      - paramkirana_staging_caddy_data:/data
+      - paramkirana_staging_caddy_config:/config
+    networks:
+      - internal
+
+volumes:
+  paramkirana_staging_pgdata:
+  paramkirana_staging_valkeydata:
+  paramkirana_staging_uploads:
+  paramkirana_staging_caddy_data:
+  paramkirana_staging_caddy_config:
+
+networks:
+  internal:
+    driver: bridge
