@@ -48,6 +48,11 @@ android {
 
     defaultConfig {
         applicationId = "com.paramkirana.owner"
+        def isPreviewApp = project.hasProperty("previewApp") && project.property("previewApp").toString().toBoolean()
+        if (isPreviewApp) {
+            applicationIdSuffix = ".preview"
+        }
+        manifestPlaceholders += [appLabel: isPreviewApp ? "ParamKirana Preview" : "ParamKirana Owner"]
         minSdk = 26
         targetSdk = 35
         versionCode = 1
