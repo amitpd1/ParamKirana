@@ -104,10 +104,12 @@ class OrdersController extends StateNotifier<OrdersState> {
     required OrderAlarmBridge alarmBridge,
     required SafeLogger logger,
     String? storeId,
+    Duration? pollInterval,
   })  : _api = api,
         _db = database,
         _alarmBridge = alarmBridge,
         _logger = logger,
+        _pollInterval = pollInterval,
         super(OrdersState(storeId: storeId)) {
     if (storeId != null && storeId.isNotEmpty) {
       _attachStore(storeId);
@@ -119,8 +121,13 @@ class OrdersController extends StateNotifier<OrdersState> {
   final OwnerDatabase _db;
   final OrderAlarmBridge _alarmBridge;
   final SafeLogger _logger;
+  final Duration? _pollInterval;
 
   StreamSubscription<OrderAlarmPayload>? _alarmSub;
+  Timer? _pollTimer;
+  final Set<String> _knownOrderIds = <String>{};
+  bool _hasSeededKnownOrders = false;
+  bool _pollInFlight = false;
 
   void _attachStore(String storeId) {
     unawaited(_bootstrapStoreOrders(storeId));
@@ -128,7 +135,30 @@ class OrdersController extends StateNotifier<OrdersState> {
 
   Future<void> _bootstrapStoreOrders(String storeId) async {
     await _reloadFromLocalDb(storeId);
-    await refreshOrders();
+    for (final existing in state.orders) {
+      _knownOrderIds.add(existing.id);
+    }
+    await refreshOrders(silent: false, triggerAlertForNewPlaced: false);
+    if (!mounted) return;
+    _hasSeededKnownOrders = true;
+    final interval = _pollInterval;
+    if (interval != null && interval > Duration.zero && _pollTimer == null) {
+      _pollTimer = Timer.periodic(interval, (_) {
+        unawaited(_pollForNewOrders());
+      });
+    }
+  }
+
+  Future<void> _pollForNewOrders() async {
+    if (!mounted || _pollInFlight || state.isMutating) {
+      return;
+    }
+    _pollInFlight = true;
+    try {
+      await refreshOrders(silent: true, triggerAlertForNewPlaced: true);
+    } finally {
+      _pollInFlight = false;
+    }
   }
 
   Future<void> _reloadFromLocalDb(String storeId) async {
@@ -142,37 +172,74 @@ class OrdersController extends StateNotifier<OrdersState> {
     if (payload.orderId == AlertHealthController.testOrderId) {
       return;
     }
-    unawaited(refreshOrders());
+    _knownOrderIds.add(payload.orderId);
+    unawaited(refreshOrders(silent: true, triggerAlertForNewPlaced: false));
   }
 
-  Future<void> refreshOrders() async {
+  Future<void> refreshOrders({
+    bool silent = false,
+    bool triggerAlertForNewPlaced = false,
+  }) async {
     final storeId = state.storeId;
     if (storeId == null || storeId.isEmpty || !mounted) {
       return;
     }
-    state = state.copyWith(isLoading: true, clearError: true);
+    if (!silent) {
+      state = state.copyWith(isLoading: true, clearError: true);
+    }
     try {
       final page = await _api.listOrders(
         dateIst: istDateYyyyMmDd(),
         limit: 50,
       );
+      final newlyPlaced = <OwnerOrderDto>[];
+      for (final order in page.orders) {
+        if (triggerAlertForNewPlaced &&
+            _hasSeededKnownOrders &&
+            order.isPlaced &&
+            !_knownOrderIds.contains(order.id)) {
+          newlyPlaced.add(order);
+        }
+        _knownOrderIds.add(order.id);
+      }
+
       await _db.upsertOrdersToday(storeId, page.orders);
       await _reloadFromLocalDb(storeId);
       if (!mounted) return;
-      state = state.copyWith(isLoading: false);
+      if (!silent) {
+        state = state.copyWith(isLoading: false);
+      }
+
+      if (newlyPlaced.isNotEmpty) {
+        final newest = newlyPlaced.first;
+        unawaited(
+          _alarmBridge.startAlarm(
+            OrderAlarmPayload(
+              orderId: newest.id,
+              orderNumber: newest.orderNumber,
+              totalPaise: newest.totalPaise,
+              storeId: storeId,
+            ),
+          ),
+        );
+      }
     } on OwnerApiException catch (err) {
       _logger.warn('Failed to refresh owner orders', {
         'code': err.code,
         'status': err.statusCode,
       });
       if (!mounted) return;
-      state = state.copyWith(
-        isLoading: false,
-        errorMessage: err.message,
-      );
+      if (!silent) {
+        state = state.copyWith(
+          isLoading: false,
+          errorMessage: err.message,
+        );
+      }
     } catch (_) {
       if (!mounted) return;
-      state = state.copyWith(isLoading: false);
+      if (!silent) {
+        state = state.copyWith(isLoading: false);
+      }
     }
   }
 
@@ -475,6 +542,8 @@ class OrdersController extends StateNotifier<OrdersState> {
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
     unawaited(_alarmSub?.cancel());
     super.dispose();
   }

@@ -110,6 +110,7 @@ final ordersControllerProvider =
       alarmBridge: ref.watch(orderAlarmBridgeProvider),
       logger: ref.watch(safeLoggerProvider),
       storeId: storeId,
+      pollInterval: const Duration(seconds: 4),
     );
   },
 );

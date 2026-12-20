@@ -553,4 +553,62 @@ void main() {
       await db.close();
     }
   });
+
+  testWidgets(
+      'Foreground order poll rings shop bell for newly placed orders without ringing pre-existing ones',
+      (tester) async {
+    final db = OwnerDatabase(openInMemoryDatabaseConnection());
+    final connectivity = ManualConnectivityMonitor(initialOnline: true);
+    final api = FakeOwnerApiGateway();
+    final alarmBridge = FakeOrderAlarmBridge();
+
+    final existingOrder = sampleOwnerOrder(
+      id: 'ord-existing-1',
+      orderNumber: 'PK-5001',
+      status: 'PLACED',
+    );
+    api.ordersById[existingOrder.id] = existingOrder;
+
+    try {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ownerApiProvider.overrideWithValue(api),
+            tokenStorageProvider
+                .overrideWithValue(_authenticatedOwnerStorage()),
+            ownerDatabaseProvider.overrideWithValue(db),
+            connectivityMonitorProvider.overrideWithValue(connectivity),
+            orderAlarmBridgeProvider.overrideWithValue(alarmBridge),
+          ],
+          child: const ParamKiranaOwnerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Pre-existing PLACED order on initial boot must NOT trigger a spurious alarm
+      expect(alarmBridge.startedAlarms, isEmpty);
+
+      // Customer places a brand-new order on the storefront
+      final brandNewOrder = sampleOwnerOrder(
+        id: 'ord-brand-new-2',
+        orderNumber: 'PK-5002',
+        status: 'PLACED',
+      );
+      api.ordersById[brandNewOrder.id] = brandNewOrder;
+
+      // Advance past the 4-second foreground poll interval
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      expect(alarmBridge.startedAlarms, hasLength(1));
+      expect(alarmBridge.startedAlarms.first.orderId, 'ord-brand-new-2');
+      expect(alarmBridge.startedAlarms.first.orderNumber, 'PK-5002');
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      alarmBridge.dispose();
+      await connectivity.dispose();
+      await db.close();
+    }
+  });
 }
