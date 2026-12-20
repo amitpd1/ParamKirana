@@ -81,7 +81,7 @@ USER node
 
 # Build-time sanity check that CJS runtime modules, zod, and generated PrismaClient all initialize
 RUN cd /app/apps/api \
-  && node -e "const db = require('@paramkirana/db'); const shared = require('@paramkirana/shared'); new db.PrismaClient({ datasources: { db: { url: 'postgresql://u:p@localhost:5432/d' } } }); if (!shared.OrderStatus) throw new Error('shared failed'); console.log('Runtime modules verified');"
+  && node -e "const db = require('@paramkirana/db'); const shared = require('@paramkirana/shared'); new db.PrismaClient({ datasources: { db: { url: 'postgresql://u:p@localhost:5432/d' } } }); if (typeof shared.maskPhone !== 'function') throw new Error('shared failed'); console.log('Runtime modules verified');"
 
 EXPOSE 4000
 
